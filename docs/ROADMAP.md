@@ -612,6 +612,21 @@ Built in steps, each one a build the owner can try:
     is let go, as long as the snap (`addStep`), then the cursor moves on; arrows / Home / a click move it.
   - METRONOME (the piano roll and ARRANGE, one switch, remembered): a click on every beat while it plays (higher on
     beat 1; `SketchPlayer::metronome`), and RECORD's count-in (`play (from, countIn)`: the position runs below 0).
+- **Building your own map, and your notes following your chords** *(1.11.0; the owner asked for "a blank map
+  button", to "type in the exact amount of bars" for a section, and that changing a chord along the piano roll's top
+  should change the notes too, November 2026)*:
+  - **BLANK MAP** on ARRANGE (next to RESET MAP) is the blank song (1.5.0) from where you build the map: one empty
+    section, nothing playing, nothing suggested. The song you had stays in the shape box; in a blank song the button
+    empties the map again (one UNDO step). Kept as the existing blank song rather than a second kind of empty map.
+  - **Type the number of bars...** in a section's menu: a small box opens under the section (`BarsPrompt`), 1 to 64,
+    Enter or a click away keeps it, Esc doesn't; one UNDO step (`setSectionBars`).
+  - **A chord picked in the piano roll moves your own notes in that bar** (before, they stayed as written):
+    `followChord` maps each note of the old chord to the same note of the new one (root, 3rd or sus, 5th, 6th, 7th,
+    9th, 11th), the nearest such note to where it was; where the new chord has no such note, the nearest note it has;
+    notes not in the old chord move as far as the root did (-6..+5) and stay in the key. It applies to the open part
+    (`PatternEditor::followChords`, one UNDO; the chord itself isn't part of UNDO, so the old chord moves the notes
+    back) and to your other parts' patterns in the sections sharing those chords (`SongSession::followChords`; a
+    shorter pattern that repeats is written out first). Not the drums; Song Savant's own parts followed already.
 - **The video tutorial** *(1.9.2; the owner asked for "a video tutorial on how to use Song Savant", November 2026)*:
   about five and a half minutes, eight chapters since 1.10.1 (describe your song, your palette, starter parts, ARRANGE, the piano roll, playing it on a MIDI keyboard,
   MASTERCLASS and COACH MY SONG, saving / FAVS / LIBRARY / the manual), the real screens with a cursor, highlights and

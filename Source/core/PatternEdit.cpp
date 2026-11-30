@@ -678,4 +678,112 @@ namespace ss
         redos.pop_back();
         changed();
     }
+
+    //==============================================================================
+    // Notes following a chord you changed
+    namespace
+    {
+        enum class Role { root, second, third, fourth, fifth, sixth, seventh };
+
+        // what a note `interval` semitones above the root is in a chord with these intervals
+        Role roleOf (int interval, const std::vector<int>& chord)
+        {
+            auto has = [&chord] (int i) { for (auto c : chord) if (((c % 12) + 12) % 12 == i) return true; return false; };
+            const bool third = has (3) || has (4);
+            switch (((interval % 12) + 12) % 12)
+            {
+                case 0:  return Role::root;
+                case 1:  return Role::second;
+                case 2:  return ! third && has (2) && ! has (5) ? Role::third : Role::second;     // sus2: in the 3rd's place
+                case 3:
+                case 4:  return Role::third;
+                case 5:  return ! third && has (5) ? Role::third : Role::fourth;                  // sus4
+                case 6:  return has (7) ? Role::fourth : Role::fifth;                             // a diminished 5th
+                case 7:  return Role::fifth;
+                case 8:  return has (7) ? Role::sixth : Role::fifth;                              // an augmented 5th
+                case 9:  return has (6) && has (3) && ! has (10) && ! has (11) ? Role::seventh : Role::sixth;   // dim7
+                default: return Role::seventh;
+            }
+        }
+
+        bool hasPc (const std::vector<int>& pcs, int note)
+        {
+            return std::find (pcs.begin(), pcs.end(), ((note % 12) + 12) % 12) != pcs.end();
+        }
+
+        // the note with pitch class `pc` nearest to `near` (a tie: the lower)
+        int nearestWithPc (int pc, int near)
+        {
+            int best = -1;
+            for (int n = juce::jmax (0, near - 12); n <= juce::jmin (127, near + 12); ++n)
+                if (((n % 12) + 12) % 12 == ((pc % 12) + 12) % 12 && (best < 0 || std::abs (n - near) < std::abs (best - near))) best = n;
+            return best < 0 ? juce::jlimit (0, 127, near) : best;
+        }
+
+        // the nearest note of these pitch classes to `near` (a tie: the lower)
+        int nearestOf (const std::vector<int>& pcs, int near)
+        {
+            int best = -1;
+            for (auto pc : pcs)
+            {
+                const int n = nearestWithPc (pc, near);
+                if (best < 0 || std::abs (n - near) < std::abs (best - near) || (std::abs (n - near) == std::abs (best - near) && n < best)) best = n;
+            }
+            return best < 0 ? near : best;
+        }
+    }
+
+    std::vector<PatternNote> followChord (std::vector<PatternNote> notes, double fromBeat, double toBeat, const Chord& from, const Chord& to, int key)
+    {
+        if (from.intervals.empty() || to.intervals.empty()) return notes;
+        const auto oldPcs = from.pitchClasses(), newPcs = to.pitchClasses();
+        int shift = (((to.root - from.root) % 12) + 12) % 12;
+        if (shift > 5) shift -= 12;                                // the root's nearest way: -6..+5
+        std::vector<PatternNote> out;
+        for (auto n : notes)
+        {
+            if (n.start >= fromBeat - tiny && n.start < toBeat - tiny)
+            {
+                if (hasPc (oldPcs, n.note))
+                {
+                    // a note of the chord: the same note of the new one, near where it was
+                    const auto role = roleOf (n.note - from.root, from.intervals);
+                    int pc = -1;
+                    for (auto i : to.intervals)
+                        if (roleOf (i, to.intervals) == role) { pc = to.root + i; break; }
+                    n.note = pc >= 0 ? nearestWithPc (pc, n.note) : nearestOf (newPcs, n.note + shift);
+                }
+                else
+                {
+                    // a note in between: with the root, and in the key (or the new chord)
+                    int m = juce::jlimit (0, 127, n.note + shift);
+                    if (! hasPc (newPcs, m) && ! inKey (m, key))
+                        m = inKey (m - 1, key) ? m - 1 : m + 1;
+                    n.note = juce::jlimit (0, 127, m);
+                }
+            }
+            // (two notes that end up the same, at the same time: one)
+            bool twin = false;
+            for (auto& o : out) if (o.note == n.note && std::abs (o.start - n.start) < tiny) { o.length = juce::jmax (o.length, n.length); twin = true; }
+            if (! twin) out.push_back (n);
+        }
+        sortNotes (out);
+        return out;
+    }
+
+    bool PatternEditor::followChords (const std::vector<Chord>& before, const std::vector<Chord>& after, int key)
+    {
+        if (pat.drums) return false;
+        auto now = pattern().notes;
+        const auto was = now;
+        for (size_t bar = 0; bar < before.size() && bar < after.size(); ++bar)
+            if (before[bar].name != after[bar].name)
+                now = followChord (now, (double) bar * 4.0, (double) bar * 4.0 + 4.0, before[bar], after[bar], key);
+        if (now == was) return false;
+        checkpoint();
+        items.clear();
+        for (auto& n : now) items.push_back ({ n, false });
+        changed();
+        return true;
+    }
 }

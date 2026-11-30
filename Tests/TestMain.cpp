@@ -1835,6 +1835,53 @@ namespace
         check (! player.isPlaying() && peak > 0.02f, "a note you place sounds straight away (" + juce::String (peak, 3) + ")");
     }
 
+    void testFollowChord()
+    {
+        section ("Your notes follow a chord you change");
+        using ss::PatternNote;
+        auto chord = [] (const char* name) { return *ss::chordFromName (name); };
+        auto pitches = [] (const std::vector<PatternNote>& v, double from, double to)
+        {
+            std::vector<int> out;
+            for (auto& n : v) if (n.start >= from && n.start < to) out.push_back (n.note);
+            std::sort (out.begin(), out.end());
+            return out;
+        };
+        const int aMinor = 21;
+        // the owner's Am9 bar: A3 C4 G4 (root, 3rd, 7th) and an E5 (5th); bar 2 stays as it was
+        std::vector<PatternNote> v { { 0.0, 1.0, 57, 90 }, { 0.0, 1.0, 60, 90 }, { 0.0, 1.0, 67, 90 }, { 1.0, 0.5, 76, 90 }, { 4.0, 1.0, 57, 90 } };
+        const auto dm9 = ss::followChord (v, 0.0, 4.0, chord ("Am9"), chord ("Dm9"), aMinor);
+        check (pitches (dm9, 0.0, 4.0) == std::vector<int> ({ 62, 65, 72, 81 }) && pitches (dm9, 4.0, 8.0) == std::vector<int> ({ 57 }),
+               "Am9 to Dm9: A3 C4 G4 E5 become D4 F4 C5 A5 (root, 3rd, 7th, 5th, each the nearest), the next bar untouched");
+        const auto f = ss::followChord (v, 0.0, 4.0, chord ("Am9"), chord ("F"), aMinor);
+        bool allF = true;
+        for (int n : pitches (f, 0.0, 4.0)) allF = allF && (n % 12 == 5 || n % 12 == 9 || n % 12 == 0);
+        check (allF && ! pitches (f, 0.0, 4.0).empty(), "Am9 to F (no 7th): every note lands on F, A or C");
+        // a note in between (B, not in Am) moves with the root and stays in the key
+        const auto passing = ss::followChord ({ { 0.0, 0.5, 59, 90 } }, 0.0, 4.0, chord ("Am"), chord ("Dm"), aMinor);
+        check (passing.size() == 1 && passing[0].note == 64, "a passing B over Am becomes an E over Dm (moved with the root, in the key)");
+        // a sus chord: its 4th takes the 3rd's place
+        const auto sus = ss::followChord ({ { 0.0, 1.0, 62, 90 } }, 0.0, 4.0, chord ("Asus4"), chord ("Am"), aMinor);
+        check (sus.size() == 1 && sus[0].note == 60, "Asus4 to Am: the sus D goes to the 3rd, C");
+
+        // the piano roll: one step for UNDO, and only the bars whose chord changed
+        ss::Pattern p;
+        p.bars = 2;
+        p.key = aMinor;
+        p.notes = v;
+        ss::PatternEditor ed;
+        ed.load (p, 2);
+        const bool moved = ed.followChords ({ chord ("Am9"), chord ("Am9") }, { chord ("Dm9"), chord ("Am9") }, aMinor);
+        const auto after = ed.pattern().notes;
+        ed.undo();
+        check (moved && pitches (after, 0.0, 4.0) == std::vector<int> ({ 62, 65, 72, 81 }) && pitches (after, 4.0, 8.0) == std::vector<int> ({ 57 })
+                   && ed.pattern().notes == p.notes && ! ed.followChords ({ chord ("Am9") }, { chord ("Am9") }, aMinor),
+               "the piano roll: the changed bar follows, one UNDO takes it back, an unchanged chord moves nothing");
+        p.drums = true;
+        ed.load (p, 2);
+        check (! ed.followChords ({ chord ("Am9") }, { chord ("Dm9") }, aMinor), "the drums never move with the chords");
+    }
+
     void testBuildingTools()
     {
         section ("The piano roll's building tools");
@@ -3001,6 +3048,64 @@ namespace
                         roll.togglePlay();
                         check (proc.isSketchPlaying (SongSavantProcessor::SketchMode::section), "play: the section, looped");
                         roll.togglePlay();
+                        if (name == "piano-roll-chords")
+                        {
+                            // a chord picked along the top: your notes there follow it (this part's, and your other parts')
+                            const int sec = roll.getSection();
+                            const auto plan = proc.song.partsPlan();
+                            const auto catalog = proc.catalog.catalog();
+                            const auto parts = ss::arrangementParts (*proc.song.currentPalette(), catalog.get());
+                            const ss::ArrangementPart* other = nullptr;
+                            for (auto& part : parts) if (part.type != ss::PartType::drums && part.role != "Bass" && other == nullptr) other = &part;
+                            const auto before = ss::sectionChords (plan, proc.song.arrangement.sections[(size_t) sec]);
+                            const auto old = before.front();
+                            const juce::String pick = old.root == ss::chordFromName ("Em")->root ? "G" : "Em";
+                            const auto target = *ss::chordFromName (pick);
+                            // the other part (yours): the old chord's notes in bar 1, something in bar 2
+                            if (other != nullptr)
+                            {
+                                ss::Pattern mine;
+                                mine.bars = proc.song.arrangement.sections[(size_t) sec].bars;
+                                for (auto pc : old.pitchClasses()) mine.notes.push_back ({ 0.0, 2.0, 60 + pc, 90 });
+                                mine.notes.push_back ({ 4.0, 1.0, 62, 90 });
+                                ss::sortNotes (mine.notes);
+                                proc.song.storePattern (sec, *other, mine);
+                            }
+                            auto barNotes = [] (const std::vector<ss::PatternNote>& v, double from, double to)
+                            {
+                                std::vector<ss::PatternNote> out;
+                                for (auto& n : v) if (n.start >= from - 1e-6 && n.start < to - 1e-6) out.push_back (n);
+                                return out;
+                            };
+                            auto inChord = [] (const std::vector<ss::PatternNote>& v, const ss::Chord& c)
+                            {
+                                const auto pcs = c.pitchClasses();
+                                for (auto& n : v) if (std::find (pcs.begin(), pcs.end(), n.note % 12) == pcs.end()) return false;
+                                return ! v.empty();
+                            };
+                            const auto bassBefore = pe.pattern().notes;
+                            bool bassToneBefore = false;
+                            for (auto& n : barNotes (bassBefore, 0.0, 4.0)) if (inChord ({ n }, old)) bassToneBefore = true;
+                            roll.pickChord (0, pick);
+                            const auto bassAfter = pe.pattern().notes;
+                            bool bassFollows = bassToneBefore;
+                            for (size_t i = 0; i < bassBefore.size() && i < bassAfter.size(); ++i)
+                                if (bassBefore[i].start < 4.0 - 1e-6 && inChord ({ bassBefore[i] }, old)) bassFollows = bassFollows && inChord ({ bassAfter[i] }, target);
+                            const bool restSame = barNotes (bassBefore, 4.0, 1000.0) == barNotes (bassAfter, 4.0, 1000.0);
+                            const auto stored = proc.song.patternAt (sec, other != nullptr ? *other : parts.front(), ss::DrumNotes());
+                            const bool otherFollows = other != nullptr && inChord (barNotes (stored.notes, 0.0, 4.0), target)
+                                                      && barNotes (stored.notes, 4.0, 8.0).size() == 1 && barNotes (stored.notes, 4.0, 8.0)[0].note == 62;
+                            const bool savedBass = proc.song.patternAt (sec, *std::find_if (parts.begin(), parts.end(), [] (auto& x) { return x.role == "Bass"; }), ss::DrumNotes()).notes == bassAfter;
+                            check (bassFollows && restSame && otherFollows && savedBass,
+                                   "a chord picked in the piano roll (" + old.name + " to " + pick + "): your bass notes in that bar follow it, the rest stay; your "
+                                   + (other != nullptr ? other->role : juce::String ("other part")) + " follows too");
+                            pe.undo();
+                            roll.edited();
+                            check (pe.pattern().notes == bassBefore && ss::sectionChords (plan, proc.song.arrangement.sections[(size_t) sec]).front().name == target.name,
+                                   "UNDO puts the notes back (the chord stays: pick the old one to move them back)");
+                            pe.redo();
+                            roll.edited();
+                        }
                         if (name == "piano-roll-keyboard")
                         {
                             // RECORD and STEP INPUT on the bass, from a (pretend) MIDI keyboard
@@ -3211,6 +3316,57 @@ namespace
                         ar.refresh();
                         check (blank && shaped && emptyGrid && ownChords && wrote,
                                "BLANK SONG: one empty section; sections added; an empty grid; your own chords (Dm, Bb) and notes; the bass comes in");
+                    }
+                    if (name == "arrange-bars")
+                    {
+                        // a section's length typed in: its menu's "Type the number of bars...", one step for UNDO
+                        auto& ar = e->getView().getArrange();
+                        ar.resized();
+                        const int bars0 = ar.getArrangement().sections[1].bars;
+                        ar.typeBars (1, ar.getLocalArea (&ar.getGrid(), juce::Rectangle<int> ((int) ar.getGrid().sectionX (1), 0, 180, 56)));
+                        auto& prompt = ar.getBarsPrompt();
+                        const bool opened = prompt.isVisible() && prompt.isOpen() && prompt.box.getText() == juce::String (bars0);
+                        prompt.box.setText ("12", false);
+                        prompt.finish (true);
+                        const int typed = ar.getArrangement().sections[1].bars;
+                        ar.typeBars (1, { 300, 200, 180, 56 });
+                        prompt.box.setText ("99", false);
+                        prompt.finish (true);
+                        const int capped = ar.getArrangement().sections[1].bars;
+                        ar.typeBars (1, { 300, 200, 180, 56 });
+                        prompt.box.setText ("3", false);
+                        prompt.finish (false);                                    // Escape: never mind
+                        const int kept = ar.getArrangement().sections[1].bars;
+                        ar.undo();
+                        ar.undo();
+                        check (opened && typed == 12 && capped == 64 && kept == 64 && ar.getArrangement().sections[1].bars == bars0 && ! prompt.isVisible(),
+                               "ARRANGE: a section's bars typed in (" + juce::String (bars0) + " -> " + juce::String (typed) + "), never past 64, Escape changes nothing, UNDO");
+                        // (the picture: the box open on the first verse)
+                        ar.typeBars (1, ar.getLocalArea (&ar.getGrid(), juce::Rectangle<int> ((int) ar.getGrid().sectionX (1), 0, 180, 56)));
+                        prompt.box.setText ("16", false);
+                    }
+                    if (name == "arrange-blank-map")
+                    {
+                        // BLANK MAP: a map of your own from scratch; the song you had waits in the shape box
+                        auto& ar = e->getView().getArrange();
+                        const auto full = ar.getArrangement().toXml()->toString();
+                        ar.blankMap();
+                        ar.refresh();
+                        const bool blank = proc.song.songShape == ss::SongShape::blank && ar.getArrangement().sections.size() == 1
+                                           && ar.getArrangement().sections[0].modeFor ("Bass").isEmpty();
+                        ar.addSectionAt (1, "Hook");
+                        ar.blankMap();                                            // again: emptied
+                        const bool emptied = ar.getArrangement().sections.size() == 1;
+                        ar.undo();
+                        const bool back = ar.getArrangement().sections.size() == 2;
+                        ar.setShape (ss::SongShape::full);
+                        ar.refresh();
+                        const bool kept = ar.getArrangement().toXml()->toString() == full;
+                        ar.setShape (ss::SongShape::blank);
+                        ar.refresh();
+                        check (blank && emptied && back && kept,
+                               "BLANK MAP: one empty section and nothing playing; again empties it (UNDO brings it back); the full song is kept ("
+                               + juce::String ((int) blank) + juce::String ((int) emptied) + juce::String ((int) back) + juce::String ((int) kept) + ")");
                     }
                     if (name == "song-drum-map")
                     {
@@ -3473,6 +3629,8 @@ namespace
         shoot ("arrange-playing", false, 1240, 820, 5, {}, "trap 142 BPM in A minor");
         shoot ("arrange-moving", false, 1240, 820, 5, {}, "trap 142 BPM in A minor");
         shoot ("arrange-blank", false, 1240, 820, 5, {}, "trap 142 BPM in A minor");
+        shoot ("arrange-bars", false, 1240, 820, 5, {}, "trap 142 BPM in A minor");
+        shoot ("arrange-blank-map", false, 1240, 820, 5, {}, "trap 142 BPM in A minor");
         shoot ("favorites", false, 1240, 820, 6, {}, "dark moody trap, 142 BPM in A minor");
         shoot ("song-drum-map", false, 1240, 820, 0, {}, "warm modern country, 96 BPM in G major");
         shoot ("favorites-small", false, 1060, 780, 6, {}, "warm modern country, 96 BPM in G major");
@@ -3481,6 +3639,7 @@ namespace
         shoot ("piano-roll-tools", false, 1240, 820, 0, {}, "warm modern worship like Elevation Worship, 72 BPM in D major");
         shoot ("piano-roll-drums", false, 1240, 820, 0, {}, "trap 142 BPM in A minor");
         shoot ("piano-roll-keyboard", false, 1240, 820, 0, {}, "warm modern worship like Elevation Worship, 72 BPM in D major");
+        shoot ("piano-roll-chords", false, 1240, 820, 0, {}, "warm modern worship like Elevation Worship, 72 BPM in D major");
         shoot ("piano-roll-tools-small", false, 1060, 780, 0, {}, "warm modern worship like Elevation Worship, 72 BPM in D major");
         shoot ("arrange-yours", false, 1240, 820, 0, {}, "warm modern worship like Elevation Worship, 72 BPM in D major");
         shoot ("song-yours", false, 1240, 820, 0, {}, "warm modern worship like Elevation Worship, 72 BPM in D major");
@@ -3564,6 +3723,7 @@ int main (int argc, char** argv)
     testGrooveGrabberLink (fc);
     testSketch();
     testKeyboard();
+    testFollowChord();
     testTransport();
     testPatterns();
     testPatternEditor();

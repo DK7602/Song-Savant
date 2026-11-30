@@ -4,6 +4,7 @@
 #pragma once
 
 #include "Patterns.h"
+#include "StarterParts.h"
 
 namespace ss
 {
@@ -20,6 +21,12 @@ namespace ss
         double fromBar = 0.0;                     // where they came from (in beats)
         bool empty() const                        { return notes.empty(); }
     };
+
+    // A bar's chord changed: the notes that start in [fromBeat, toBeat) move from the old chord to the new one. A note of
+    // the old chord goes to the same note of the new one (its root to the new root, its 3rd to the new 3rd, its 7th to
+    // the new 7th...), as close to where it was as it can (when the new chord has no such note, the nearest one it has);
+    // the notes in between move as far as the root did and stay in the key (0..11 major, 12..23 minor). The drums never.
+    std::vector<PatternNote> followChord (std::vector<PatternNote>, double fromBeat, double toBeat, const Chord& from, const Chord& to, int key);
 
     class PatternEditor
     {
@@ -79,6 +86,10 @@ namespace ss
         void chop (double piece);                              // long notes cut into pieces about this long
         void flipTime();                                       // back to front
         void flipPitch (int key);                              // upside down, kept in the key
+
+        // Your chords changed (one bar each, `before` and `after` in step): the notes in each bar that changed follow the
+        // new chord (one step for UNDO). True when a note moved.
+        bool followChords (const std::vector<Chord>& before, const std::vector<Chord>& after, int key);
 
         // ---- selecting (not an edit: nothing to undo)
         void select (int index, bool addToSelection);

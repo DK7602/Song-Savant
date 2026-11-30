@@ -1,5 +1,7 @@
 #include "SongSession.h"
 #include "DrumLanes.h"
+#include "PatternEdit.h"
+#include <set>
 
 namespace ss
 {
@@ -169,6 +171,42 @@ namespace ss
     {
         if (section < 0 || section >= (int) arrangement.sections.size()) return;
         patterns.remove (role, arrangement.sections[(size_t) section].patternFor (role));
+    }
+
+    void SongSession::followChords (int section, const std::vector<Chord>& before, const std::vector<Chord>& after, const juce::String& except)
+    {
+        if (section < 0 || section >= (int) arrangement.sections.size()) return;
+        const auto plan = partsPlan();
+        const auto name = arrangement.sections[(size_t) section].name;
+        std::set<juce::String> done;
+        for (auto& s : arrangement.sections)
+        {
+            if (s.name != name) continue;
+            for (auto& [role, mode] : s.play)
+            {
+                juce::ignoreUnused (mode);
+                const auto pattern = s.patternFor (role);
+                if (role == except || ! done.insert (role + "|" + pattern).second) continue;
+                const auto* mine = patterns.find (role, pattern);
+                if (mine == nullptr || mine->drums) continue;
+                auto p = *mine;
+                p.notes = moveToKey (p.notes, mine->key, plan.key);
+                p.key = plan.key;
+                const int bars = (int) juce::jmin (before.size(), after.size());
+                int last = -1;
+                for (int bar = 0; bar < bars; ++bar) if (before[(size_t) bar].name != after[(size_t) bar].name) last = bar;
+                if (last < 0) return;
+                // (a shorter pattern repeats in the section: it's written out, so the bar that changed is its own)
+                if (p.bars <= last) p = unrolled (p, juce::jmax (last + 1, juce::jmin (bars, s.bars)));
+                auto notes = p.notes;
+                for (int bar = 0; bar < bars && bar < p.bars; ++bar)
+                    if (before[(size_t) bar].name != after[(size_t) bar].name)
+                        notes = followChord (notes, bar * 4.0, bar * 4.0 + 4.0, before[(size_t) bar], after[(size_t) bar], plan.key);
+                if (notes == p.notes) continue;
+                p.notes = std::move (notes);
+                patterns.set (role, pattern, std::move (p));
+            }
+        }
     }
 
     juce::String SongSession::makeDifferent (int section, const ArrangementPart& part, const DrumNotes& drums)

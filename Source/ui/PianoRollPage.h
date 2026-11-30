@@ -112,6 +112,8 @@ namespace ss::ui
         bool recording = false, stepInput = false;
         double stepCursor = 0.0;
         void chordsChanged();
+        std::vector<Chord> chordsHere() const;              // the open section's chord for each bar
+        void followChords (const std::vector<Chord>& before);   // your notes follow the chords that changed
         std::vector<PatternNote> ghostNotes;
         std::vector<juce::Colour> ghostColours;
         DrumNotes kit;                                   // the drum card's own notes (its drum map, or Groove Grabber's pads)

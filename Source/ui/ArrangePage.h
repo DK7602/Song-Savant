@@ -83,6 +83,24 @@ namespace ss::ui
         int highlighted = -1, highlights = 0;
     };
 
+    // "How many bars?": a section's length typed in (its menu's "Type the number of bars..."). Enter keeps it, Escape
+    // doesn't; clicking away keeps it too.
+    class BarsPrompt : public juce::Component
+    {
+    public:
+        BarsPrompt();
+        std::function<void (int bars)> onDone;          // what was typed (1..64)
+        void start (const juce::String& sectionName, int bars);
+        bool isOpen() const                              { return open; }
+        void finish (bool keep);
+        juce::TextEditor box;
+        void paint (juce::Graphics&) override;
+        void resized() override;
+    private:
+        juce::String title;
+        bool open = false;
+    };
+
     class ArrangePage : public juce::Component, private juce::Timer
     {
     public:
@@ -110,6 +128,9 @@ namespace ss::ui
         void addSectionAt (int at, const juce::String& name);
         void changeBars (int section, int by);               // bars added at the end (or taken off it), for every part
         void deleteSection (int section);
+        void typeBars (int section, juce::Rectangle<int> near);   // "Type the number of bars...": the box opens near there
+        BarsPrompt& getBarsPrompt()                          { return barsPrompt; }
+        void blankMap();                                     // BLANK MAP: a blank song (or, in one, its map emptied: UNDO)
         void undo();
         void redo();
         void showSection (int section);                      // SHOW ME: the section framed in gold, scrolled into view
@@ -133,6 +154,7 @@ namespace ss::ui
         SongSavantProcessor& proc;
         juce::ComboBox shapeBox;
         PillButton resetBtn { "RESET MAP", PillButton::Style::outline },
+                   blankBtn { "BLANK MAP", PillButton::Style::outline },
                    undoBtn { "UNDO", PillButton::Style::outline },
                    redoBtn { "REDO", PillButton::Style::outline },
                    metronomeBtn { "METRONOME", PillButton::Style::subtle };
@@ -142,6 +164,8 @@ namespace ss::ui
         DragChip wholeSong { "WHOLE SONG", DragChip::Kind::midi };
         juce::Viewport view;
         ArrangementGrid grid;
+        BarsPrompt barsPrompt;
+        int barsSection = -1;                                // the section the bars box is for
 
         std::vector<ArrangementPart> parts;
         PartsPlan plan;

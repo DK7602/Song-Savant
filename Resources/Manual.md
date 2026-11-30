@@ -261,22 +261,23 @@ The ARRANGE page lays your palette's parts out across the whole song. Make your 
 - **Right-click anywhere in a section** (its name or any of its boxes) for its menu. **Click a section's name** opens the same menu:
     - **Add a section before** / **Add a section after**: **one more** of a section your song already has (another Verse or Chorus: it plays the same parts and patterns as the others), or **a new section** your song doesn't have yet (Bridge, Pre-Chorus, Breakdown, Drop, Solo...), named the way your style names it (a trap song gets a Hook, not a Chorus). A new section starts with the style's usual length and the parts the style plays in it.
     - **Add bars** (1, 2, 4 or 8 more, at the end) and **Remove bars** (1, 2, 4 or 8 fewer, from the end). A section is one length for all its parts, so every part in it gets longer or shorter together; the menu shows the new length. Your patterns repeat into the new bars, and notes in bars you remove are kept in case you add them back.
-    - **Length** (pick 2 to 32 bars), **Copy this section** (right after it, playing the same patterns), **Move left**, **Move right**.
+    - **Length** (pick 2 to 32 bars), **Type the number of bars...** (a box opens under the section: type any length from 1 to 64 and press Enter; Esc leaves it as it was), **Copy this section** (right after it, playing the same patterns), **Move left**, **Move right**.
     - **Delete this section**.
 - **Right-click the empty space after the last section** to add one at the end.
 - **UNDO** and **REDO** (next to the transport, or Ctrl+Z and Ctrl+Y) take back any change to the map, one at a time: a move, a section added or deleted, a box switched, a new length, even RESET MAP. They remember your changes until the map starts fresh (a new style, shape or palette).
 - **The shape box** (top) picks the song's shape: **The full song**, **A short song** (one verse and chorus fewer, shorter intro and outro), **Key Compass: ...** (your Key Compass song's own sections and chords), or **A blank song** (see below).
 - **+ ADD SECTION** (after the last section) adds a section at the end of the song.
 - **RESET MAP** (it used to say START OVER) puts the map back the way it came for that shape, undoing your changes to it. It doesn't play anything. (UNDO brings your map back.)
+- **BLANK MAP** (next to RESET MAP) is for building your own map from scratch: it switches to your blank song (one empty section, nothing playing; see below). The song you had is kept: pick **The full song** in the shape box to go back to it. In a blank song, BLANK MAP empties the map again (UNDO brings it back).
 
 Your changes stay while the song stays the same. Swapping a sound (a different drum kit, say) keeps them. Changing the style, the shape or the parts starts a fresh map.
 
 **Your own blank song**
 
-Click **BLANK SONG** on the SONG page (or pick **A blank song** in the shape box). You keep your palette's sounds, and everything else is yours:
+Click **BLANK SONG** on the SONG page, **BLANK MAP** on ARRANGE, or pick **A blank song** in the shape box. You keep your palette's sounds, and everything else is yours:
 
-1. **The map starts with one empty 8-bar Verse.** Add your sections with **+ ADD SECTION** or by right-clicking a section (**Add a section before / after**). Drag them into order, and use **Add bars / Remove bars** to set their lengths.
-2. **Your chords.** Double-click any box to open the piano roll for that section, then **click a chord along the top** (over each bar) and pick your own: the chords in your key (with their numbers), richer ones, or **Any chord**. Every section with that name gets it (change the Chorus once, every chorus has it).
+1. **The map starts with one empty 8-bar Verse.** Add your sections with **+ ADD SECTION** or by right-clicking a section (**Add a section before / after**). Drag them into order, and use **Add bars / Remove bars** or **Type the number of bars...** to set their lengths.
+2. **Your chords.** Double-click any box to open the piano roll for that section, then **click a chord along the top** (over each bar) and pick your own: the chords in your key (with their numbers), richer ones, or **Any chord**. Every section with that name gets it (change the Chorus once, every chorus has it). Notes you've already written in that bar move to the new chord.
 3. **Your notes.** Write each part in the piano roll: click notes in, or turn on **STAMP CHORDS** with **THIS BAR** and click along the bars to lay down your chords. A part comes in where you write it (its box lights up). **START FROM > Song Savant's idea for this part** gives you a starting point if you want one.
 4. **Nothing plays that you didn't write.** Song Savant doesn't fill in any part of a blank song. PLAY SONG, WHOLE SONG and the boxes' drags all use your notes.
 
@@ -319,7 +320,7 @@ The piano roll is where you change a part note by note, or write your own from a
 
 **The grid.** The keyboard is down the left: click a key to hear it. The rows of your song's key are brighter, and in each bar the notes of that bar's chord are lit gold (the brightest is the chord's root), so you can see which notes fit. The chords run along the top.
 
-**Your own chords.** Click a chord along the top (over a bar) to change it: the chords in your key with their numbers (I, IV, V, vi...), **Richer** ones (sus, 7ths), or **Any chord** (every root, major, minor, 7, maj7, m7, sus2, sus4, dim). Every section with this name gets it. The gold notes, STAMP CHORDS' THIS BAR and the chord chips follow your chords, and so do the parts Song Savant suggests here (your own notes stay as you wrote them). **Song Savant's chord here** puts one bar back; **All of Song Savant's chords** puts the whole section back. Under the notes, the **velocity** lane shows how hard each note plays.
+**Your own chords.** Click a chord along the top (over a bar) to change it: the chords in your key with their numbers (I, IV, V, vi...), **Richer** ones (sus, 7ths), or **Any chord** (every root, major, minor, 7, maj7, m7, sus2, sus4, dim). Every section with this name gets it. The gold notes, STAMP CHORDS' THIS BAR and the chord chips follow your chords, and so do the parts Song Savant suggests here. **Your own notes follow too**: in that bar, each note of the old chord moves to the same note of the new one (the root to the new root, the 3rd to the new 3rd, the 7th to the new 7th), staying as close to where it was as it can, and the notes in between move with it and stay in the key. That goes for the part you're in and your other parts in that section (not the drums). **UNDO** takes back this part's notes (the chord stays: pick the old chord again and your notes move back). **Song Savant's chord here** puts one bar back; **All of Song Savant's chords** puts the whole section back. Under the notes, the **velocity** lane shows how hard each note plays.
 
 **Editing with the mouse**
 
@@ -668,7 +669,9 @@ In Cubase (or any VST3 DAW), add Song Savant on an instrument track: it's in the
 | Change a part note by note | A card's EDIT, or double-click a box on ARRANGE: the piano roll |
 | Write your own part | The piano roll: START FROM > An empty grid, then click to add notes |
 | A whole song of your own with these sounds | SONG: BLANK SONG, then add sections on ARRANGE |
-| Change a section's chords | The piano roll: click a chord along the top |
+| Change a section's chords | The piano roll: click a chord along the top (your notes in that bar move with it) |
+| Set a section to an exact length | ARRANGE: right-click it, then Type the number of bars... |
+| Build a map from scratch | ARRANGE: BLANK MAP |
 | A sound that isn't in your library | SONG: NOT IN MY LIBRARY? (or LIBRARY: NOT IN MY LIBRARY) |
 | The same change in every chorus | Edit the Chorus pattern once (MAKE ONE DIFFERENT for one that isn't) |
 | Copy notes | The piano roll: select, Ctrl+C, then Ctrl+V (another bar, section or part) |

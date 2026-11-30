@@ -1449,14 +1449,39 @@ namespace ss::ui
 
     void PianoRollPage::pickChord (int bar, const juce::String& chord)
     {
+        const auto before = chordsHere();
         setSectionChord (proc.song.arrangement, plan, section, bar, chord);
+        followChords (before);
         chordsChanged();
     }
 
     void PianoRollPage::resetChords()
     {
+        const auto before = chordsHere();
         clearSectionChords (proc.song.arrangement, section);
+        followChords (before);
         chordsChanged();
+    }
+
+    std::vector<Chord> PianoRollPage::chordsHere() const
+    {
+        const auto& a = proc.song.arrangement;
+        if (section < 0 || section >= (int) a.sections.size()) return {};
+        return sectionChords (plan, a.sections[(size_t) section]);
+    }
+
+    void PianoRollPage::followChords (const std::vector<Chord>& before)
+    {
+        // your own notes follow the new chords: this part's here (one step for UNDO), and your other parts' in the
+        // sections that share these chords. Song Savant's own parts follow them by themselves.
+        const auto after = chordsHere();
+        proc.song.followChords (section, before, after, role);
+        if (isDrums()) return;
+        if (proc.song.isMine (section, role))
+        {
+            if (editor.followChords (before, after, plan.key)) edited();
+        }
+        else load();                                      // Song Savant's part: its new notes for the new chords
     }
 
     void PianoRollPage::chordsChanged()

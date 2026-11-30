@@ -598,6 +598,17 @@ namespace ss::ui
         resetBtn.setTooltip ("Put the map back the way it came for this song shape, undoing your changes to it");
         resetBtn.onClick = [this] { edit ([this] (Arrangement&) { proc.song.resetArrangement (parts); }); };
         addAndMakeVisible (resetBtn);
+        blankBtn.setTooltip ("Build your own map from scratch: one empty section, nothing playing, your own sections, chords and notes "
+                             "(the song you have now is kept: pick it again in the box)");
+        blankBtn.onClick = [this] { blankMap(); };
+        addAndMakeVisible (blankBtn);
+        barsPrompt.onDone = [this] (int bars)
+        {
+            const int s = barsSection;
+            barsSection = -1;
+            edit ([s, bars] (Arrangement& a) { setSectionBars (a, s, bars); });
+        };
+        addChildComponent (barsPrompt);
         undoBtn.setTooltip ("Take back your last change to the map (Ctrl+Z)");
         undoBtn.onClick = [this] { undo(); };
         redoBtn.setTooltip ("Put it back again (Ctrl+Y)");
@@ -799,6 +810,7 @@ namespace ss::ui
         grid.show (hasPalette ? &proc.song.arrangement : nullptr, &parts, &plan, &proc.song.patterns);
         shapeBox.setVisible (hasPalette);
         resetBtn.setVisible (hasPalette);
+        blankBtn.setVisible (hasPalette);
         wholeSong.setVisible (hasPalette);
         for (auto* b : { &toStartBtn, &rewindBtn, &playBtn, &pauseBtn, &forwardBtn, &toEndBtn }) b->setVisible (hasPalette);
         for (auto* b : { &undoBtn, &redoBtn }) b->setVisible (hasPalette);
@@ -906,6 +918,7 @@ namespace ss::ui
             m.addSubMenu ("Add bars", more, bars < 64);
             m.addSubMenu ("Remove bars", fewer, bars > 1);
             m.addSubMenu ("Length", lengths);
+            m.addItem (5, "Type the number of bars...");
             m.addItem (1, "Copy this section (right after it)");
             m.addItem (2, "Move left", s > 0);
             m.addItem (3, "Move right", s + 1 < n);
@@ -913,7 +926,7 @@ namespace ss::ui
             m.addItem (4, "Delete this section", n > 1);
         }
         juce::Component::SafePointer<ArrangePage> safe (this);
-        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withTargetScreenArea (area), [safe, s, inSong, fresh] (int r)
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withTargetScreenArea (area), [safe, s, inSong, fresh, area] (int r)
         {
             if (safe == nullptr || r <= 0) return;
             if (r >= 1000)
@@ -931,6 +944,7 @@ namespace ss::ui
             else if (r == 2)   safe->moveSectionTo (s, s - 1);
             else if (r == 3)   safe->moveSectionTo (s, s + 2);
             else if (r == 4)   safe->deleteSection (s);
+            else if (r == 5)   safe->typeBars (s, safe->getLocalArea (nullptr, area));
         });
     }
 
@@ -970,6 +984,82 @@ namespace ss::ui
     void ArrangePage::deleteSection (int section)
     {
         edit ([section] (Arrangement& a) { removeSection (a, section); });
+    }
+
+    void ArrangePage::typeBars (int section, juce::Rectangle<int> near)
+    {
+        const auto& sections = proc.song.arrangement.sections;
+        if (section < 0 || section >= (int) sections.size()) return;
+        barsSection = section;
+        // under the section's name, kept inside the page
+        auto r = juce::Rectangle<int> (240, 108).withPosition (near.getX(), near.getBottom() + 6);
+        r = r.constrainedWithin (getLocalBounds().reduced (8));
+        barsPrompt.setBounds (r);
+        barsPrompt.start (sections[(size_t) section].name, sections[(size_t) section].bars);
+    }
+
+    void ArrangePage::blankMap()
+    {
+        // a blank song: one empty section, nothing plays, everything yours (the full song waits in the shape box).
+        // Already in one: its map starts again from one empty section (UNDO brings it back).
+        if (proc.song.songShape != SongShape::blank) setShape (SongShape::blank);
+        else edit ([this] (Arrangement&) { proc.song.resetArrangement (parts); });
+    }
+
+    //==============================================================================
+    BarsPrompt::BarsPrompt()
+    {
+        box.setInputRestrictions (2, "0123456789");
+        box.setJustification (juce::Justification::centred);
+        box.setFont (sans (20.0f, true));
+        box.setIndents (6, 4);
+        box.setTextToShowWhenEmpty ("8", pal().muted);
+        box.onReturnKey = [this] { finish (true); };
+        box.onEscapeKey = [this] { finish (false); };
+        box.onFocusLost = [this] { if (open) finish (true); };
+        addAndMakeVisible (box);
+    }
+
+    void BarsPrompt::start (const juce::String& sectionName, int bars)
+    {
+        title = sectionName.toUpperCase() + ": HOW MANY BARS?";
+        open = true;
+        box.setText (juce::String (bars), false);
+        setVisible (true);
+        toFront (false);
+        repaint();
+        box.grabKeyboardFocus();
+        box.selectAll();
+    }
+
+    void BarsPrompt::finish (bool keep)
+    {
+        if (! open) return;
+        open = false;
+        setVisible (false);
+        const int bars = box.getText().trim().getIntValue();
+        if (keep && bars >= 1 && onDone) onDone (juce::jlimit (1, 64, bars));
+    }
+
+    void BarsPrompt::paint (juce::Graphics& g)
+    {
+        const auto& p = pal();
+        auto r = getLocalBounds().toFloat();
+        g.setColour (p.panelHi);
+        g.fillRoundedRectangle (r.reduced (1.0f), 12.0f);
+        g.setColour (p.gold.withAlpha (0.8f));
+        g.drawRoundedRectangle (r.reduced (1.0f), 12.0f, 1.5f);
+        auto in = r.reduced (14.0f, 10.0f);
+        g.setFont (sans (12.0f, true));
+        g.drawText (title, in.removeFromTop (18.0f), juce::Justification::centredLeft, true);
+        g.setColour (p.muted);
+        g.setFont (sans (11.5f));
+        g.drawText ("1 to 64, then Enter (Esc: never mind)", in.removeFromBottom (16.0f), juce::Justification::centredLeft, true);
+    }
+
+    void BarsPrompt::resized()
+    {
+        box.setBounds (getLocalBounds().reduced (14, 0).withTrimmedTop (34).withTrimmedBottom (30));
     }
 
     juce::Rectangle<float> ArrangePage::tutorialArea (const juce::String& key) const
@@ -1095,8 +1185,8 @@ namespace ss::ui
         {
             g.drawText ("YOUR BLANK SONG: YOUR SECTIONS, YOUR CHORDS, YOUR NOTES", in.removeFromTop (20.0f), juce::Justification::centredLeft, true);
             drawParagraph (g, "1. Add sections with + ADD SECTION, or right-click a section (Add a section before / after); drag a section's name "
-                              "to move it, and right-click for Add bars / Remove bars.   2. Double-click a box to write that part there in the piano roll: "
-                              "click the chords along its top to pick your own for each bar, then STAMP CHORDS (THIS BAR) or draw your notes. A part "
+                              "to move it, and right-click for Add bars, Remove bars or Type the number of bars.   2. Double-click a box to write that part there in the piano roll: "
+                              "click the chords along its top to pick your own for each bar (notes there move with them), then STAMP CHORDS (THIS BAR) or draw your notes. A part "
                               "comes in where you write it.   3. Nothing plays that you didn't write. Your full song is kept: pick it in the box above "
                               "to go back.", in, sans (13.0f), p.text);
             return;
@@ -1116,9 +1206,13 @@ namespace ss::ui
             auto in = topPanel.reduced (20.0f, 14.0f);
             wholeSong.setBounds (in.removeFromRight (280.0f).withSizeKeepingCentre (280.0f, 52.0f).toNearestInt());
             in.removeFromRight (10.0f);
-            resetBtn.setBounds (in.removeFromRight (130.0f).withSizeKeepingCentre (130.0f, 38.0f).toNearestInt());
-            in.removeFromRight (10.0f);
-            shapeBox.setBounds (in.removeFromRight (200.0f).withSizeKeepingCentre (200.0f, 36.0f).toNearestInt());
+            const bool narrow = in.getWidth() < 900.0f;           // (a small window: room left for the words)
+            const float btnW = narrow ? 116.0f : 130.0f, boxW = narrow ? 168.0f : 200.0f;
+            resetBtn.setBounds (in.removeFromRight (btnW).withSizeKeepingCentre (btnW, 38.0f).toNearestInt());
+            in.removeFromRight (8.0f);
+            blankBtn.setBounds (in.removeFromRight (btnW).withSizeKeepingCentre (btnW, 38.0f).toNearestInt());
+            in.removeFromRight (8.0f);
+            shapeBox.setBounds (in.removeFromRight (boxW).withSizeKeepingCentre (boxW, 36.0f).toNearestInt());
             titleArea = in;
         }
         r.removeFromTop (12.0f);

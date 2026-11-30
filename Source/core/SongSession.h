@@ -55,6 +55,10 @@ namespace ss
         // Yours from now on, in every section that plays this pattern (switched on where the part was off)
         void storePattern (int section, const ArrangementPart&, Pattern);
         void forgetPattern (int section, const juce::String& role);     // back to Song Savant's suggestion
+        // Your chords changed in the sections named like `section` (`before` and `after`: a chord per bar): your own
+        // notes there follow them, in every part's pattern those sections play (not the drums; not `except`, the part
+        // open in the piano roll, which follows in its own editor). Song Savant's parts follow the chords by themselves.
+        void followChords (int section, const std::vector<Chord>& before, const std::vector<Chord>& after, const juce::String& except);
         // The section gets a pattern of its own (a copy of what it played): its name ("Chorus 3")
         juce::String makeDifferent (int section, const ArrangementPart&, const DrumNotes&);
 
