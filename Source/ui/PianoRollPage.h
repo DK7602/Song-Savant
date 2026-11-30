@@ -73,9 +73,17 @@ namespace ss::ui
         void updateButtonsForTests()                     { updateButtons(); }
         juce::File writeMidi();                          // what the drag chip drags
         // your own chords: a bar's chord (in every section of this name; empty: Song Savant's again), or all back
-        void pickChord (int bar, const juce::String& chord);
+        void pickChord (int bar, const juce::String& chord)  { pickChordAt (bar * 4, chord); }
+        // A chord picked on a beat of the strip along the top: the chord from there (a bar's first beat: the bar's
+        // chord), your notes there move to it, and when nothing of this part starts on that beat, the chord's notes
+        // (or one note: `oneNote`, see chordOrNote) go in. An empty chord: Song Savant's (or the bar's) back.
+        void pickChordAt (int beat, const juce::String& chord);
         void resetChords();
-        void showChordMenu (int bar, juce::Rectangle<int> screenArea);   // a chord along the top, clicked
+        void showChordMenu (int beat, juce::Rectangle<int> screenArea);  // a beat along the top, clicked
+        // The strip's menu puts in a chord or one note: what the part plays already, a chord when it's empty, until
+        // you pick (for this part, until another opens)
+        bool putsOneNote() const;
+        void setPutsOneNote (bool one)                       { stripMode = one ? 2 : 1; }
         juce::Rectangle<int> gridBounds() const;
         juce::Rectangle<float> tutorialArea (const juce::String& key) const;   // (the video tutorial: panel, top, title)
 
@@ -113,6 +121,7 @@ namespace ss::ui
         double stepCursor = 0.0;
         void chordsChanged();
         std::vector<Chord> chordsHere() const;              // the open section's chord for each bar
+        std::vector<Chord> beatsHere() const;               // ... and for each beat
         void followChords (const std::vector<Chord>& before);   // your notes follow the chords that changed
         std::vector<PatternNote> ghostNotes;
         std::vector<juce::Colour> ghostColours;
@@ -152,6 +161,7 @@ namespace ss::ui
         // the building tools, on the right
         struct StampChord { juce::String name; std::optional<Chord> chord; };   // no chord: the bar's own
         std::vector<StampChord> stampChords;
+        int stripMode = 0;                              // the strip puts in: 0 what the part plays, 1 a chord, 2 one note
         int stampIndex = 0, moreIndex = -1;              // moreIndex: a chord picked from MORE (its place in stampChords)
         enum class Voicing { triad, seventh, spread } voicing = Voicing::triad;
         juce::OwnedArray<PillButton> chordChips;

@@ -28,6 +28,16 @@ namespace ss
     // the notes in between move as far as the root did and stay in the key (0..11 major, 12..23 minor). The drums never.
     std::vector<PatternNote> followChord (std::vector<PatternNote>, double fromBeat, double toBeat, const Chord& from, const Chord& to, int key);
 
+    // A chord (or one note) put in at `beat` from the piano roll's chord strip, `length` beats long. Notes still
+    // sounding at `beat` stop there. When the part played something just before (within two bars), the new notes are
+    // those moved to the new chord (`chordsOnBeats`: the chord on each beat), so they sound like the part; otherwise
+    // the chord's `intervals` are stacked on its root at or below `centre` (one note: the root nearest `centre`).
+    std::vector<PatternNote> placeChord (std::vector<PatternNote>, double beat, double length, const Chord&, bool oneNote,
+                                         const std::vector<int>& intervals, int centre, const std::vector<Chord>& chordsOnBeats,
+                                         int key, int velocity);
+    // Whether a part mostly plays chords (two or more notes at once), from its notes: an empty part counts as chords
+    bool playsChords (const std::vector<PatternNote>&);
+
     class PatternEditor
     {
     public:
@@ -89,7 +99,8 @@ namespace ss
 
         // Your chords changed (one bar each, `before` and `after` in step): the notes in each bar that changed follow the
         // new chord (one step for UNDO). True when a note moved.
-        bool followChords (const std::vector<Chord>& before, const std::vector<Chord>& after, int key);
+        // (`span`: the beats each chord in the lists covers: 4, a bar each; 1, a beat each)
+        bool followChords (const std::vector<Chord>& before, const std::vector<Chord>& after, int key, double span = 4.0);
 
         // ---- selecting (not an edit: nothing to undo)
         void select (int index, bool addToSelection);

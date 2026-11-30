@@ -151,6 +151,12 @@ namespace ss
             sx->setAttribute ("progression", s.progression);
             sx->setAttribute ("chords", s.chords.joinIntoString (" "));
             if (s.ownChords) sx->setAttribute ("ownChords", true);
+            for (auto& [beat, chord] : s.beatChords)
+            {
+                auto* bx = sx->createNewChildElement ("BeatChord");
+                bx->setAttribute ("beat", beat);
+                bx->setAttribute ("chord", chord);
+            }
             for (auto& [role, mode] : s.play)
             {
                 auto* px = sx->createNewChildElement ("Play");
@@ -183,6 +189,9 @@ namespace ss
             s.ownChords = sx->getBoolAttribute ("ownChords", false);
             for (auto* px : sx->getChildWithTagNameIterator ("Play")) s.play[px->getStringAttribute ("role")] = px->getStringAttribute ("mode");
             for (auto* px : sx->getChildWithTagNameIterator ("OwnPattern")) s.patterns[px->getStringAttribute ("role")] = px->getStringAttribute ("name");
+            for (auto* bx : sx->getChildWithTagNameIterator ("BeatChord"))
+                if (const int beat = bx->getIntAttribute ("beat", -1); beat > 0 && beat % 4 != 0 && chordFromName (bx->getStringAttribute ("chord")).has_value())
+                    s.beatChords[beat] = bx->getStringAttribute ("chord");
             a.sections.push_back (s);
         }
         return a;
@@ -306,6 +315,8 @@ namespace ss
         if (section < 0 || section >= (int) a.sections.size()) return;
         auto& s = a.sections[(size_t) section];
         s.bars = juce::jlimit (1, 64, bars);
+        for (auto it = s.beatChords.begin(); it != s.beatChords.end();)      // (mid-bar chords past the end go)
+            it = it->first >= s.bars * 4 ? s.beatChords.erase (it) : std::next (it);
         if (! s.chords.isEmpty())                      // a Key Compass section keeps its chords, repeated or cut to fit
         {
             juce::StringArray c;
@@ -432,12 +443,47 @@ namespace ss
         if (section < 0 || section >= (int) a.sections.size()) return;
         const auto name = a.sections[(size_t) section].name;
         for (auto& s : a.sections)
-            if (s.name == name && s.ownChords) { s.chords.clear(); s.ownChords = false; }
+            if (s.name == name && (s.ownChords || ! s.beatChords.empty())) { s.chords.clear(); s.ownChords = false; s.beatChords.clear(); }
     }
 
     bool hasOwnChords (const Arrangement& a, int section)
     {
-        return section >= 0 && section < (int) a.sections.size() && a.sections[(size_t) section].ownChords;
+        return section >= 0 && section < (int) a.sections.size()
+               && (a.sections[(size_t) section].ownChords || ! a.sections[(size_t) section].beatChords.empty());
+    }
+
+    void setBeatChord (Arrangement& a, const PartsPlan& plan, int section, int beat, const juce::String& chord)
+    {
+        if (section < 0 || section >= (int) a.sections.size() || beat < 0) return;
+        const auto name = a.sections[(size_t) section].name;
+        if (beat % 4 == 0)
+        {
+            setSectionChord (a, plan, section, beat / 4, chord);
+            return;
+        }
+        const auto c = chordFromName (chord);
+        for (auto& s : a.sections)
+        {
+            if (s.name != name || beat >= s.bars * 4) continue;
+            if (c.has_value()) s.beatChords[beat] = c->name;
+            else s.beatChords.erase (beat);
+        }
+    }
+
+    std::vector<Chord> chordsByBeat (const PartsPlan& plan, const ArrangementSection& s)
+    {
+        const auto bars = sectionChords (plan, s);
+        std::vector<Chord> out;
+        for (int beat = 0; beat < s.bars * 4; ++beat)
+        {
+            const int bar = beat / 4;
+            Chord c = bar < (int) bars.size() ? bars[(size_t) bar] : (bars.empty() ? Chord() : bars.back());
+            for (int b = bar * 4 + 1; b <= beat; ++b)                       // yours, from a mid-bar beat on
+                if (auto it = s.beatChords.find (b); it != s.beatChords.end())
+                    if (auto mid = chordFromName (it->second)) c = *mid;
+            out.push_back (c);
+        }
+        return out;
     }
 
     std::vector<Chord> sectionChords (const PartsPlan& plan, const ArrangementSection& s)

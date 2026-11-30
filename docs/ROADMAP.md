@@ -627,6 +627,20 @@ Built in steps, each one a build the owner can try:
     (`PatternEditor::followChords`, one UNDO; the chord itself isn't part of UNDO, so the old chord moves the notes
     back) and to your other parts' patterns in the sections sharing those chords (`SongSession::followChords`; a
     shorter pattern that repeats is written out first). Not the drums; Song Savant's own parts followed already.
+- **Chords on any beat, and the chord going in** *(1.12.0; the owner: following "works partially, didn't work on G, F
+  or C" (those bars had no notes of that part: nothing to move), "I need to be able to click each beat within a
+  timeline and add a chord / note", with a choice of chord or note in the menu that "should default to what is already
+  in the section, or chord if the section is blank", November 2026)*:
+  - The strip takes a click on every beat. A section keeps mid-bar chords in `ArrangementSection::beatChords` (beat
+    -> chord, to its bar's end; "BeatChord" in the song file; every section of that name, like a bar's chord);
+    `setBeatChord`, `chordsByBeat`. Song Savant's suggested parts keep to the bars' chords (not changed).
+  - Picking a chord: your notes follow it beat by beat (`followChords` with a 1-beat span), and when nothing of the
+    open part starts on that beat, `placeChord` puts it in: the part's last notes (within two bars) moved to the new
+    chord, else the voicing (TRIAD / 7TH / SPREAD) at or below the part's middle; as long as the chord, to the next
+    note or the bar's end; what still sounds there stops. Follow and put in are one UNDO step (`replaceAll`).
+  - Put in a chord / Put in one note: the menu's first items (picking one reopens the menu); the default is
+    `playsChords` (half or more of the part's onsets are two or more notes; empty counts as chords), kept per part
+    until another opens.
 - **The video tutorial** *(1.9.2; the owner asked for "a video tutorial on how to use Song Savant", November 2026)*:
   about five and a half minutes, eight chapters since 1.10.1 (describe your song, your palette, starter parts, ARRANGE, the piano roll, playing it on a MIDI keyboard,
   MASTERCLASS and COACH MY SONG, saving / FAVS / LIBRARY / the manual), the real screens with a cursor, highlights and

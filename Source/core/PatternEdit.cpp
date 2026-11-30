@@ -771,19 +771,87 @@ namespace ss
         return out;
     }
 
-    bool PatternEditor::followChords (const std::vector<Chord>& before, const std::vector<Chord>& after, int key)
+    bool PatternEditor::followChords (const std::vector<Chord>& before, const std::vector<Chord>& after, int key, double span)
     {
         if (pat.drums) return false;
         auto now = pattern().notes;
         const auto was = now;
-        for (size_t bar = 0; bar < before.size() && bar < after.size(); ++bar)
-            if (before[bar].name != after[bar].name)
-                now = followChord (now, (double) bar * 4.0, (double) bar * 4.0 + 4.0, before[bar], after[bar], key);
+        for (size_t i = 0; i < before.size() && i < after.size(); ++i)
+            if (before[i].name != after[i].name)
+                now = followChord (now, (double) i * span, (double) (i + 1) * span, before[i], after[i], key);
         if (now == was) return false;
         checkpoint();
         items.clear();
         for (auto& n : now) items.push_back ({ n, false });
         changed();
         return true;
+    }
+
+    //==============================================================================
+    // A chord put in from the strip
+    std::vector<PatternNote> placeChord (std::vector<PatternNote> notes, double beat, double length, const Chord& chord, bool oneNote,
+                                         const std::vector<int>& intervals, int centre, const std::vector<Chord>& chordsOnBeats,
+                                         int key, int velocity)
+    {
+        // what the part played last before it (the notes starting together), if it's near
+        double last = -1.0;
+        for (auto& n : notes) if (n.start < beat - tiny && n.start >= beat - 8.0) last = juce::jmax (last, n.start);
+        std::vector<PatternNote> group;
+        if (last >= 0.0) for (auto& n : notes) if (std::abs (n.start - last) < 0.02) group.push_back (n);
+        std::sort (group.begin(), group.end(), [] (const PatternNote& a, const PatternNote& b) { return a.note < b.note; });
+        const int beatBefore = (int) std::floor (last + tiny);
+        const bool knowBefore = ! group.empty() && beatBefore >= 0 && beatBefore < (int) chordsOnBeats.size()
+                                && ! chordsOnBeats[(size_t) beatBefore].intervals.empty();
+
+        std::vector<int> pitches;
+        if (knowBefore && (oneNote ? group.size() == 1 : group.size() >= 2))
+        {
+            // like the part just played, moved to the new chord
+            std::vector<PatternNote> moved;
+            for (auto n : group) { n.start = 0.0; moved.push_back (n); }
+            moved = followChord (moved, 0.0, 1.0, chordsOnBeats[(size_t) beatBefore], chord, key);
+            for (auto& n : moved) pitches.push_back (n.note);
+            if (velocity <= 0) velocity = group.front().velocity;
+        }
+        else
+        {
+            const int near = ! group.empty() ? group.front().note : centre;
+            int root = nearestWithPc (chord.root, near);
+            if (oneNote) pitches.push_back (root);
+            else
+            {
+                if (root > near) root -= 12;
+                for (auto i : intervals) pitches.push_back (root + i);
+            }
+        }
+        if (velocity <= 0) velocity = 96;
+
+        // what's still sounding stops here; then the new notes
+        for (auto& n : notes)
+            if (n.start < beat - tiny && n.start + n.length > beat + tiny) n.length = juce::jmax (shortest, beat - n.start);
+        for (int pitch : pitches)
+        {
+            const int p = juce::jlimit (0, 127, pitch);
+            bool twin = false;
+            for (auto& n : notes) if (n.note == p && std::abs (n.start - beat) < tiny) twin = true;
+            if (! twin) notes.push_back ({ beat, juce::jmax (shortest, length), p, juce::jlimit (1, 127, velocity) });
+        }
+        sortNotes (notes);
+        return notes;
+    }
+
+    bool playsChords (const std::vector<PatternNote>& notes)
+    {
+        std::vector<std::pair<double, int>> groups;           // start, how many notes start there
+        for (auto& n : notes)
+        {
+            bool found = false;
+            for (auto& g : groups) if (std::abs (g.first - n.start) < 0.02) { ++g.second; found = true; break; }
+            if (! found) groups.push_back ({ n.start, 1 });
+        }
+        if (groups.empty()) return true;
+        int together = 0;
+        for (auto& g : groups) if (g.second >= 2) ++together;
+        return together * 2 >= (int) groups.size();
     }
 }

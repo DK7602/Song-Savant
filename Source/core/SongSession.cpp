@@ -173,7 +173,8 @@ namespace ss
         patterns.remove (role, arrangement.sections[(size_t) section].patternFor (role));
     }
 
-    void SongSession::followChords (int section, const std::vector<Chord>& before, const std::vector<Chord>& after, const juce::String& except)
+    void SongSession::followChords (int section, const std::vector<Chord>& before, const std::vector<Chord>& after, const juce::String& except,
+                                    double span)
     {
         if (section < 0 || section >= (int) arrangement.sections.size()) return;
         const auto plan = partsPlan();
@@ -192,16 +193,17 @@ namespace ss
                 auto p = *mine;
                 p.notes = moveToKey (p.notes, mine->key, plan.key);
                 p.key = plan.key;
-                const int bars = (int) juce::jmin (before.size(), after.size());
+                const int count = (int) juce::jmin (before.size(), after.size());
                 int last = -1;
-                for (int bar = 0; bar < bars; ++bar) if (before[(size_t) bar].name != after[(size_t) bar].name) last = bar;
+                for (int i = 0; i < count; ++i) if (before[(size_t) i].name != after[(size_t) i].name) last = i;
                 if (last < 0) return;
                 // (a shorter pattern repeats in the section: it's written out, so the bar that changed is its own)
-                if (p.bars <= last) p = unrolled (p, juce::jmax (last + 1, juce::jmin (bars, s.bars)));
+                const int lastBar = (int) std::floor (last * span / 4.0 + 1.0e-9);
+                if (p.bars <= lastBar) p = unrolled (p, juce::jmax (lastBar + 1, juce::jmin ((int) std::ceil (count * span / 4.0), s.bars)));
                 auto notes = p.notes;
-                for (int bar = 0; bar < bars && bar < p.bars; ++bar)
-                    if (before[(size_t) bar].name != after[(size_t) bar].name)
-                        notes = followChord (notes, bar * 4.0, bar * 4.0 + 4.0, before[(size_t) bar], after[(size_t) bar], plan.key);
+                for (int i = 0; i < count && i * span < p.bars * 4.0; ++i)
+                    if (before[(size_t) i].name != after[(size_t) i].name)
+                        notes = followChord (notes, i * span, (i + 1) * span, before[(size_t) i], after[(size_t) i], plan.key);
                 if (notes == p.notes) continue;
                 p.notes = std::move (notes);
                 patterns.set (role, pattern, std::move (p));

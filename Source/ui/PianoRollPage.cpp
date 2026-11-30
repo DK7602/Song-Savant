@@ -275,10 +275,10 @@ namespace ss::ui
             }
             if (ruler.contains (pos) && ! e.mods.isPopupMenu())
             {
-                // a bar's chord, along the top: pick your own
-                const int bar = (int) std::floor (xBeat (pos.x) / 4.0);
-                const auto x = (float) beatX (bar * 4.0);
-                page.showChordMenu (bar, localAreaToGlobal (juce::Rectangle<float> (x, ruler.getY(), (float) (4.0 * pxPerBeat), ruler.getHeight()).toNearestInt()));
+                // a beat's chord, along the top: pick your own (and put it in)
+                const int beat = juce::jlimit (0, page.editor.visibleBars() * 4 - 1, (int) std::floor (xBeat (pos.x)));
+                const auto x = (float) beatX (beat);
+                page.showChordMenu (beat, localAreaToGlobal (juce::Rectangle<float> (x, ruler.getY(), (float) pxPerBeat, ruler.getHeight()).toNearestInt()));
                 return;
             }
             if (! notes.contains (pos)) return;
@@ -607,6 +607,21 @@ namespace ss::ui
                     g.setColour (p.dim.withAlpha (0.6f));
                     g.fillRect ((float) beatX (bar * 4.0 + beat), ruler.getBottom() - 10.0f, 1.0f, 6.0f);
                 }
+                // your chords from a mid-bar beat on
+                if (page.section >= 0 && page.section < (int) arr.sections.size())
+                    for (int beat = 1; beat < 4; ++beat)
+                        if (auto it = arr.sections[(size_t) page.section].beatChords.find (bar * 4 + beat); it != arr.sections[(size_t) page.section].beatChords.end())
+                        {
+                            const float bx = (float) beatX (bar * 4.0 + beat);
+                            g.setColour (p.panelHi);
+                            g.fillRect (bx, ruler.getY() + 13.0f, (float) pxPerBeat * (4 - beat), 19.0f);
+                            g.setColour (p.gold.withAlpha (0.7f));
+                            g.fillRect (bx, ruler.getY() + 12.0f, 1.0f, ruler.getHeight() - 15.0f);
+                            g.setColour (p.gold);
+                            g.setFont (sans (12.5f, true));
+                            g.drawText (it->second, juce::Rectangle<float> (bx + 4.0f, ruler.getY() + 14.0f, (float) pxPerBeat * (4 - beat) - 6.0f, 17.0f),
+                                        juce::Justification::centredLeft, true);
+                        }
             }
             if (playhead >= 0.0)
             {
@@ -953,6 +968,7 @@ namespace ss::ui
         stepChord.clear();
         stepHeld.clear();
         stepCursor = 0.0;
+        stripMode = 0;
         if (isDrums() && tool == Tool::stamp) tool = Tool::draw;
         status.clear();
         load();
@@ -1392,26 +1408,37 @@ namespace ss::ui
 
     //==============================================================================
     // Your own chords: click a bar's chord along the top of the grid
-    void PianoRollPage::showChordMenu (int bar, juce::Rectangle<int> screenArea)
+    void PianoRollPage::showChordMenu (int beat, juce::Rectangle<int> screenArea)
     {
         const auto& a = proc.song.arrangement;
         if (section < 0 || section >= (int) a.sections.size()) return;
         const auto& s = a.sections[(size_t) section];
+        const int bar = beat / 4;
         if (bar < 0 || bar >= s.bars) return;
-        const auto now = sectionChords (plan, s);
+        const auto byBeat = chordsByBeat (plan, s);
         const auto theirs = styleChords (plan, s);
-        const auto current = bar < (int) now.size() ? now[(size_t) bar].name : juce::String();
+        const auto current = beat < (int) byBeat.size() ? byBeat[(size_t) beat].name : juce::String();
+        const bool midBar = beat % 4 != 0, ownMid = midBar && s.beatChords.count (beat) > 0;
         const int tonic = plan.tonic();
         const bool minor = plan.minor(), flats = keyUsesFlats (plan.key);
 
         juce::StringArray found;                         // item r: found[r - 1]
-        auto add = [&found, &current] (juce::PopupMenu& m, const Chord& c, const juce::String& label)
+        auto add = [&found, &current, ownMid, midBar] (juce::PopupMenu& m, const Chord& c, const juce::String& label)
         {
             found.add (c.name);
-            m.addItem (found.size(), label, true, c.name == current);
+            m.addItem (found.size(), label, true, c.name == current && (ownMid || ! midBar));
         };
         juce::PopupMenu m;
-        m.addSectionHeader ("BAR " + juce::String (bar + 1) + " OF THE " + s.name.toUpperCase() + (current.isNotEmpty() ? ": " + current : juce::String()));
+        m.addSectionHeader ("BAR " + juce::String (bar + 1) + (midBar ? ", BEAT " + juce::String (beat % 4 + 1) : juce::String())
+                            + " OF THE " + s.name.toUpperCase() + (current.isNotEmpty() ? ": " + current : juce::String()));
+        if (! isDrums())
+        {
+            // what picking a chord puts in here
+            const bool one = putsOneNote();
+            m.addItem (8001, "Put in a chord", true, ! one);
+            m.addItem (8002, "Put in one note", true, one);
+            m.addSeparator();
+        }
         m.addSectionHeader ("In " + keyName (plan.key));
         const juce::StringArray numerals = minor ? juce::StringArray { "i", "ii°", "III", "iv", "v", "VI", "VII" }
                                                  : juce::StringArray { "I", "ii", "iii", "IV", "V", "vi", "vii°" };
@@ -1433,31 +1460,95 @@ namespace ss::ui
         m.addSubMenu ("Richer", richer);
         m.addSubMenu ("Any chord", any);
         m.addSeparator();
-        const auto songSavants = bar < (int) theirs.size() ? theirs[(size_t) bar].name : juce::String();
-        m.addItem (9001, "Song Savant's chord here" + (songSavants.isNotEmpty() ? " (" + songSavants + ")" : juce::String()),
-                   hasOwnChords (a, section) && songSavants != current);
+        if (midBar)
+        {
+            const auto barChord = bar * 4 < (int) byBeat.size() ? byBeat[(size_t) bar * 4].name : juce::String();
+            m.addItem (9003, "No chord change here" + (barChord.isNotEmpty() ? " (the bar's " + barChord + ")" : juce::String()), ownMid);
+        }
+        else
+        {
+            const auto songSavants = bar < (int) theirs.size() ? theirs[(size_t) bar].name : juce::String();
+            const auto barNow = bar < (int) sectionChords (plan, s).size() ? sectionChords (plan, s)[(size_t) bar].name : juce::String();
+            m.addItem (9001, "Song Savant's chord here" + (songSavants.isNotEmpty() ? " (" + songSavants + ")" : juce::String()),
+                       hasOwnChords (a, section) && songSavants != barNow);
+        }
         m.addItem (9002, "All of Song Savant's chords for the " + s.name, hasOwnChords (a, section));
         m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withTargetScreenArea (screenArea),
-                         [safe = juce::Component::SafePointer<PianoRollPage> (this), found, bar] (int r)
+                         [safe = juce::Component::SafePointer<PianoRollPage> (this), found, beat, screenArea] (int r)
         {
             if (safe == nullptr || r <= 0) return;
-            if (r == 9002) safe->resetChords();
-            else if (r == 9001) safe->pickChord (bar, {});
-            else if (r <= found.size()) safe->pickChord (bar, found[r - 1]);
+            if (r == 8001 || r == 8002)
+            {
+                // chord or note: picked, and the menu again to pick the chord
+                safe->setPutsOneNote (r == 8002);
+                safe->showChordMenu (beat, screenArea);
+            }
+            else if (r == 9002) safe->resetChords();
+            else if (r == 9001 || r == 9003) safe->pickChordAt (beat, {});
+            else if (r <= found.size()) safe->pickChordAt (beat, found[r - 1]);
         });
     }
 
-    void PianoRollPage::pickChord (int bar, const juce::String& chord)
+    bool PianoRollPage::putsOneNote() const
     {
-        const auto before = chordsHere();
-        setSectionChord (proc.song.arrangement, plan, section, bar, chord);
-        followChords (before);
+        if (stripMode != 0) return stripMode == 2;
+        return ! playsChords (editor.pattern().notes);        // like the part plays already (a chord when it's empty)
+    }
+
+    void PianoRollPage::pickChordAt (int beat, const juce::String& chord)
+    {
+        const auto& a = proc.song.arrangement;
+        if (section < 0 || section >= (int) a.sections.size()) return;
+        const bool oneNote = putsOneNote();                   // (decided before anything changes)
+        const auto before = beatsHere();
+        setBeatChord (proc.song.arrangement, plan, section, beat, chord);
+        const auto after = beatsHere();
+        // your other parts' notes follow; Song Savant's follow by themselves
+        proc.song.followChords (section, before, after, role, 1.0);
+        if (! isDrums())
+        {
+            if (! proc.song.isMine (section, role)) load();   // Song Savant's part here: as it is for the new chords
+            auto notes = editor.pattern().notes;
+            const auto was = notes;
+            if (proc.song.isMine (section, role))
+                for (size_t i = 0; i < before.size() && i < after.size(); ++i)
+                    if (before[i].name != after[i].name)
+                        notes = followChord (notes, (double) i, (double) i + 1.0, before[i], after[i], plan.key);
+            // a chord picked: its notes on that beat, unless notes of this part start there already (they moved to it)
+            const auto c = chordFromName (chord);
+            bool startsHere = false;
+            for (auto& n : notes) if (std::abs (n.start - beat) < 0.06) startsHere = true;
+            if (c.has_value() && ! startsHere && beat < (int) after.size())
+            {
+                // as long as the chord lasts (to its bar's end at most), and not over the next note
+                int end = beat + 1;
+                while (end < (int) after.size() && end % 4 != 0 && after[(size_t) end].name == after[(size_t) beat].name) ++end;
+                double until = end;
+                for (auto& n : notes) if (n.start > beat + 0.06) until = juce::jmin (until, n.start);
+                int centre = 60;
+                if (! notes.empty())
+                {
+                    double sum = 0.0;
+                    for (auto& n : notes) sum += n.note;
+                    centre = juce::roundToInt (sum / (double) notes.size());
+                }
+                else if (const auto* p = part())
+                    centre = p->type == PartType::bass ? 40 : p->type == PartType::hook ? 69 : 62;
+                notes = placeChord (notes, beat, until - beat, *c, oneNote, voiced (*c), centre, after, plan.key, 0);
+            }
+            if (notes != was)
+            {
+                editor.replaceAll (notes);
+                edited();
+                for (auto& n : editor.notes()) if (std::abs (n.n.start - beat) < 1.0e-6) preview (n.n.note);
+            }
+        }
         chordsChanged();
     }
 
     void PianoRollPage::resetChords()
     {
-        const auto before = chordsHere();
+        const auto before = beatsHere();
         clearSectionChords (proc.song.arrangement, section);
         followChords (before);
         chordsChanged();
@@ -1470,16 +1561,23 @@ namespace ss::ui
         return sectionChords (plan, a.sections[(size_t) section]);
     }
 
+    std::vector<Chord> PianoRollPage::beatsHere() const
+    {
+        const auto& a = proc.song.arrangement;
+        if (section < 0 || section >= (int) a.sections.size()) return {};
+        return chordsByBeat (plan, a.sections[(size_t) section]);
+    }
+
     void PianoRollPage::followChords (const std::vector<Chord>& before)
     {
-        // your own notes follow the new chords: this part's here (one step for UNDO), and your other parts' in the
-        // sections that share these chords. Song Savant's own parts follow them by themselves.
-        const auto after = chordsHere();
-        proc.song.followChords (section, before, after, role);
+        // your own notes follow the new chords (a chord per beat): this part's here (one step for UNDO), and your other
+        // parts' in the sections that share these chords. Song Savant's own parts follow them by themselves.
+        const auto after = beatsHere();
+        proc.song.followChords (section, before, after, role, 1.0);
         if (isDrums()) return;
         if (proc.song.isMine (section, role))
         {
-            if (editor.followChords (before, after, plan.key)) edited();
+            if (editor.followChords (before, after, plan.key, 1.0)) edited();
         }
         else load();                                      // Song Savant's part: its new notes for the new chords
     }
@@ -1855,7 +1953,7 @@ namespace ss::ui
         }
         g.setColour (p.dim);
         g.setFont (sans (12.0f));
-        g.drawText ("Click a chord along the top: pick your own  |  click: add a note  |  drag: move  |  drag its end: longer / shorter  |  "
+        g.drawText ("Click a beat along the top: put in a chord  |  click: add a note  |  drag: move  |  drag its end: longer / shorter  |  "
                     "double-click or right-click: delete  |  Ctrl + drag: select  |  Ctrl+C / V / D  |  Ctrl+Z: undo  |  Space: play",
                     hintArea, juce::Justification::centredLeft, true);
     }

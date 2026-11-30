@@ -1880,6 +1880,45 @@ namespace
         p.drums = true;
         ed.load (p, 2);
         check (! ed.followChords ({ chord ("Am9") }, { chord ("Dm9") }, aMinor), "the drums never move with the chords");
+
+        // a chord put in from the strip, in a bar where the part plays nothing (the owner's G, F and C bars)
+        std::vector<ss::Chord> beats;
+        for (auto* c : { "Am", "Am", "Am", "Am", "G", "G", "G", "G" }) beats.push_back (chord (c));
+        const std::vector<PatternNote> keys { { 0.0, 6.0, 57, 80 }, { 0.0, 6.0, 72, 80 }, { 0.0, 6.0, 76, 80 } };   // A3 C5 E5, held into bar 2
+        const auto put = ss::placeChord (keys, 4.0, 4.0, chord ("G"), false, { 0, 4, 7 }, 62, beats, aMinor, 0);
+        bool trimmed = true;
+        for (auto& n : put) if (n.start < 1.0) trimmed = trimmed && std::abs (n.length - 4.0) < 1e-6;
+        check (pitches (put, 4.0, 8.0) == std::vector<int> ({ 55, 71, 74 }) && trimmed,
+               "a G put in on bar 2 of a part that played A3 C5 E5: G3 B4 D5 (its voicing moved to G), and the Am stops there");
+        const auto fresh = ss::placeChord ({}, 2.0, 2.0, chord ("G"), false, { 0, 4, 7 }, 62, beats, aMinor, 0);
+        const auto single = ss::placeChord ({}, 2.0, 2.0, chord ("G"), true, { 0, 4, 7 }, 40, beats, aMinor, 0);
+        check (pitches (fresh, 0.0, 8.0) == std::vector<int> ({ 55, 59, 62 }) && fresh.front().start == 2.0 && std::abs (fresh.front().length - 2.0) < 1e-6
+                   && pitches (single, 0.0, 8.0) == std::vector<int> ({ 43 }),
+               "an empty part: a G chord stacked at or below the part's middle (G3 B3 D4), or one note (G2 for a bass)");
+        check (ss::playsChords ({}) && ss::playsChords (keys) && ! ss::playsChords ({ { 0.0, 1.0, 40, 90 }, { 1.0, 1.0, 43, 90 } }),
+               "the strip puts in what the part plays: chords for chords (and an empty part), one note for a bass line");
+
+        // a chord from beat 3 of a bar, remembered with the song
+        const auto plan = ss::planParts (ss::readBrief ("pop 120 BPM in A minor"));
+        ss::Arrangement a;
+        ss::ArrangementSection sec;
+        sec.name = "Verse";
+        sec.bars = 2;
+        sec.chords = juce::StringArray { "Am", "F" };
+        a.sections = { sec, sec };
+        ss::setBeatChord (a, plan, 0, 2, "G");
+        const auto byBeat = ss::chordsByBeat (plan, a.sections[0]);
+        const auto back = ss::Arrangement::fromXml (*a.toXml());
+        ss::setSectionBars (a, 1, 1);
+        check (byBeat.size() == 8 && byBeat[1].name == "Am" && byBeat[2].name == "G" && byBeat[3].name == "G" && byBeat[4].name == "F"
+                   && a.sections[0].beatChords.count (2) == 1 && back.sections[1].beatChords.count (2) == 1 && ss::hasOwnChords (a, 0)
+                   && a.sections[1].beatChords.count (2) == 1,
+               "a G from beat 3 of bar 1 (every verse), to the bar's end; saved with the song");
+        ss::setBeatChord (a, plan, 0, 2, {});
+        ss::setBeatChord (a, plan, 0, 6, "C");
+        ss::setSectionBars (a, 0, 1);
+        check (a.sections[0].beatChords.empty() && ss::chordsByBeat (plan, a.sections[0])[2].name == "Am",
+               "taken away again; and a chord past a section's new end goes with the bars");
     }
 
     void testBuildingTools()
@@ -3105,6 +3144,34 @@ namespace
                                    "UNDO puts the notes back (the chord stays: pick the old one to move them back)");
                             pe.redo();
                             roll.edited();
+                            // a chord on a beat inside a bar: one note on a bass line (what it plays), the chord's name on the strip
+                            const int bars = proc.song.arrangement.sections[(size_t) sec].bars;
+                            int free = -1;
+                            for (int b = 1; b < bars * 4 && free < 0; ++b)
+                            {
+                                if (b % 4 == 0) continue;
+                                bool used = false;
+                                for (auto& n : pe.notes()) if (n.n.start >= b - 0.06 && n.n.start < b + 1.0) used = true;
+                                if (! used) free = b;
+                            }
+                            const bool line = ! roll.putsOneNote() == false;
+                            const auto countBefore = pe.notes().size();
+                            if (free > 0) roll.pickChordAt (free, "C");
+                            int newOnes = 0;
+                            for (auto& n : pe.notes()) if (std::abs (n.n.start - free) < 1e-6 && n.n.note % 12 == 0) ++newOnes;
+                            const auto& sx = proc.song.arrangement.sections[(size_t) sec];
+                            check (free > 0 && line && newOnes == 1 && pe.notes().size() == countBefore + 1 && sx.beatChords.count (free) == 1
+                                       && ss::chordsByBeat (plan, sx)[(size_t) free].name == "C",
+                                   "a C picked on beat " + juce::String (free % 4 + 1) + " of bar " + juce::String (free / 4 + 1)
+                                       + ": one C on the bass line there, and the strip says C from there");
+                            roll.setPutsOneNote (false);
+                            const auto countChord = pe.notes().size();
+                            roll.pickChordAt (free, "Am");               // (notes start there now: they move to Am)
+                            bool moved = pe.notes().size() == countChord;
+                            for (auto& n : pe.notes()) if (std::abs (n.n.start - free) < 1e-6) moved = moved && (n.n.note % 12 == 9 || n.n.note % 12 == 0 || n.n.note % 12 == 4);
+                            roll.pickChordAt (free, {});                 // no chord change there: back to the bar's
+                            check (moved && proc.song.arrangement.sections[(size_t) sec].beatChords.count (free) == 0,
+                                   "another chord on that beat moves the note there to it; No chord change here takes it away");
                         }
                         if (name == "piano-roll-keyboard")
                         {

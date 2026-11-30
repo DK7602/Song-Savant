@@ -33,6 +33,9 @@ namespace ss
         std::map<juce::String, juce::String> play;// role -> "" (silent), "on"; the drums: "light", "groove", "build", "full"
         std::map<juce::String, juce::String> patterns;   // role -> the section's own pattern, when it was made different
         bool ownChords = false;                   // `chords` were picked by you (not a Key Compass song's)
+        // Chords you put in mid-bar (the piano roll's strip, on beat 2, 3 or 4): beats from the section's start ->
+        // the chord, from there to the end of its bar. A bar's first beat is its chord in `chords`.
+        std::map<int, juce::String> beatChords;
         juce::String modeFor (const juce::String& role) const;
         juce::String patternFor (const juce::String& role) const;   // the pattern the part plays here: its own, or the section's name
     };
@@ -89,6 +92,12 @@ namespace ss
     void setSectionChord (Arrangement&, const PartsPlan&, int section, int bar, const juce::String& chord);
     void clearSectionChords (Arrangement&, int section);              // every bar back to Song Savant's (that name's sections)
     bool hasOwnChords (const Arrangement&, int section);              // chosen by you (not a Key Compass song's own)
+    // A chord from a beat on (beats from the section's start), in every section of that name: on a bar's first beat
+    // it's that bar's chord (setSectionChord); on another beat it plays from there to the bar's end. An empty chord
+    // takes a mid-bar one away (on a first beat: Song Savant's chord back). Song Savant's own parts follow the bars' chords.
+    void setBeatChord (Arrangement&, const PartsPlan&, int section, int beat, const juce::String& chord);
+    // The chord on each beat of a section (its bars x 4): the bars' chords, and yours from a mid-bar beat on
+    std::vector<Chord> chordsByBeat (const PartsPlan&, const ArrangementSection&);
     std::vector<Chord> styleChords (const PartsPlan&, const ArrangementSection&);   // what Song Savant would play there
 
     // ---- Patterns (the piano roll). A part plays one pattern per section name ("Chorus": every chorus), unless a
