@@ -1899,6 +1899,31 @@ namespace
                    && ! ss::playsChords ({ { 0.0, 1.0, 38, 90 }, { 0.0, 1.0, 50, 90 }, { 2.0, 1.0, 45, 90 } }),
                "the strip puts in what the part plays: chords for chords (and an empty part), one note for a bass line (octaves too)");
 
+        // the owner's intro: Keys A4 C5 D5 on Am, then G, F and Dm9 picked on bars 2, 3 and 4; Am picked again on bar 1
+        {
+            std::vector<ss::Chord> byBar;
+            for (auto* c : { "Am", "G", "F", "Dm9" }) for (int k = 0; k < 4; ++k) byBar.push_back (chord (c));
+            std::vector<PatternNote> intro { { 0.0, 4.0, 69, 90 }, { 0.0, 4.0, 72, 90 }, { 0.0, 4.0, 74, 90 } };
+            auto pcsAt = [] (const std::vector<PatternNote>& v, double beat)
+            {
+                std::vector<int> out;
+                for (auto& n : v) if (std::abs (n.start - beat) < 1e-6) out.push_back (n.note % 12);
+                std::sort (out.begin(), out.end());
+                out.erase (std::unique (out.begin(), out.end()), out.end());
+                return out;
+            };
+            intro = ss::placeChord (intro, 4.0, 4.0, chord ("G"), false, { 0, 4, 7 }, 70, byBar, aMinor, 0);
+            intro = ss::placeChord (intro, 8.0, 4.0, chord ("F"), false, { 0, 4, 7 }, 70, byBar, aMinor, 0);
+            intro = ss::placeChord (intro, 12.0, 4.0, chord ("Dm9"), false, { 0, 3, 7 }, 70, byBar, aMinor, 0);
+            const auto g = pcsAt (intro, 4.0), f = pcsAt (intro, 8.0), d = pcsAt (intro, 12.0);
+            intro = ss::fitToChord (intro, 0.0, chord ("Am"));
+            check (g == std::vector<int> ({ 2, 7, 11 }) && f == std::vector<int> ({ 0, 5, 9 }) && pcsAt (intro, 0.0) == std::vector<int> ({ 0, 4, 9 })
+                       && d.size() == 3 && std::find (d.begin(), d.end(), 2) != d.end() && std::find (d.begin(), d.end(), 5) != d.end(),
+                   "the owner's intro: G is G B D, F is F A C, Dm9 has its D and F, and Am picked again makes A C D into A C E");
+            check (ss::voiceAs ({ 60, 64, 67 }, chord ("G")) == std::vector<int> ({ 59, 62, 67 }),
+                   "a C chord made into G moves each note to the nearest G note: C E G becomes B D G");
+        }
+
         // a chord from beat 3 of a bar, remembered with the song
         const auto plan = ss::planParts (ss::readBrief ("pop 120 BPM in A minor"));
         ss::Arrangement a;

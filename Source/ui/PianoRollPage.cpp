@@ -1514,10 +1514,11 @@ namespace ss::ui
                 for (size_t i = 0; i < before.size() && i < after.size(); ++i)
                     if (before[i].name != after[i].name)
                         notes = followChord (notes, (double) i, (double) i + 1.0, before[i], after[i], plan.key);
-            // a chord picked: its notes on that beat, unless notes of this part start there already (they moved to it)
+            // a chord picked: its notes on that beat; notes of this part that start there already become its own
             const auto c = chordFromName (chord);
             bool startsHere = false;
             for (auto& n : notes) if (std::abs (n.start - beat) < 0.06) startsHere = true;
+            if (c.has_value() && startsHere) notes = fitToChord (notes, beat, *c);
             if (c.has_value() && ! startsHere && beat < (int) after.size())
             {
                 // as long as the chord lasts (to its bar's end at most), and not over the next note

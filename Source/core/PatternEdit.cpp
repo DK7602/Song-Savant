@@ -733,36 +733,115 @@ namespace ss
         }
     }
 
+    std::vector<int> voiceAs (std::vector<int> pitches, const Chord& c)
+    {
+        if (c.intervals.empty() || pitches.empty()) return pitches;
+        const auto all = c.pitchClasses();
+        auto pcOf = [] (int n) { return ((n % 12) + 12) % 12; };
+        // the chord's notes, the ones that make it what it is first
+        std::vector<int> order;
+        for (auto role : { Role::root, Role::third, Role::seventh, Role::fifth, Role::second, Role::sixth, Role::fourth })
+            for (auto i : c.intervals)
+                if (roleOf (i, c.intervals) == role)
+                    if (const int pc = pcOf (c.root + i); std::find (order.begin(), order.end(), pc) == order.end()) order.push_back (pc);
+        const std::vector<int> needed (order.begin(), order.begin() + (long) juce::jmin (order.size(), pitches.size()));
+        for (auto& p : pitches) p = nearestOf (all, p);
+        for (int pc : needed)
+        {
+            auto count = [&pitches, &pcOf] (int x) { int k = 0; for (auto p : pitches) if (pcOf (p) == x) ++k; return k; };
+            if (count (pc) > 0) continue;
+            // the nearest note that's doubled, or that the chord needs least, moves to it
+            int best = -1, bestDist = 1000;
+            for (size_t i = 0; i < pitches.size(); ++i)
+            {
+                const int x = pcOf (pitches[i]);
+                if (count (x) < 2 && std::find (needed.begin(), needed.end(), x) != needed.end()) continue;
+                const int d = std::abs (nearestWithPc (pc, pitches[i]) - pitches[i]);
+                if (d < bestDist) { bestDist = d; best = (int) i; }
+            }
+            if (best >= 0) pitches[(size_t) best] = nearestWithPc (pc, pitches[(size_t) best]);
+        }
+        std::sort (pitches.begin(), pitches.end());
+        return pitches;
+    }
+
     std::vector<PatternNote> followChord (std::vector<PatternNote> notes, double fromBeat, double toBeat, const Chord& from, const Chord& to, int key)
     {
         if (from.intervals.empty() || to.intervals.empty()) return notes;
         const auto oldPcs = from.pitchClasses(), newPcs = to.pitchClasses();
         int shift = (((to.root - from.root) % 12) + 12) % 12;
         if (shift > 5) shift -= 12;                                // the root's nearest way: -6..+5
-        std::vector<PatternNote> out;
-        for (auto n : notes)
+        auto moved = [&] (int note, bool inChordGroup)
         {
-            if (n.start >= fromBeat - tiny && n.start < toBeat - tiny)
+            if (hasPc (oldPcs, note))
             {
-                if (hasPc (oldPcs, n.note))
-                {
-                    // a note of the chord: the same note of the new one, near where it was
-                    const auto role = roleOf (n.note - from.root, from.intervals);
-                    int pc = -1;
-                    for (auto i : to.intervals)
-                        if (roleOf (i, to.intervals) == role) { pc = to.root + i; break; }
-                    n.note = pc >= 0 ? nearestWithPc (pc, n.note) : nearestOf (newPcs, n.note + shift);
-                }
-                else
-                {
-                    // a note in between: with the root, and in the key (or the new chord)
-                    int m = juce::jlimit (0, 127, n.note + shift);
-                    if (! hasPc (newPcs, m) && ! inKey (m, key))
-                        m = inKey (m - 1, key) ? m - 1 : m + 1;
-                    n.note = juce::jlimit (0, 127, m);
-                }
+                // a note of the chord: the same note of the new one, near where it was
+                const auto role = roleOf (note - from.root, from.intervals);
+                for (auto i : to.intervals)
+                    if (roleOf (i, to.intervals) == role) return nearestWithPc (to.root + i, note);
+                return nearestOf (newPcs, note + shift);
             }
-            // (two notes that end up the same, at the same time: one)
+            if (inChordGroup) return nearestOf (newPcs, note + shift);   // (a chord gets only the new chord's notes)
+            // a note in between, in a line: with the root, and in the key (or the new chord)
+            int m = juce::jlimit (0, 127, note + shift);
+            if (! hasPc (newPcs, m) && ! inKey (m, key))
+                m = inKey (m - 1, key) ? m - 1 : m + 1;
+            return juce::jlimit (0, 127, m);
+        };
+        // the notes that start together in the range: a chord (two or more different notes) becomes the new chord
+        std::vector<bool> done (notes.size(), false);
+        for (size_t i = 0; i < notes.size(); ++i)
+        {
+            if (done[i] || notes[i].start < fromBeat - tiny || notes[i].start >= toBeat - tiny) continue;
+            std::vector<size_t> group;
+            for (size_t j = i; j < notes.size(); ++j)
+                if (! done[j] && std::abs (notes[j].start - notes[i].start) < 0.02) group.push_back (j);
+            std::vector<int> pcs;
+            for (auto j : group) if (std::find (pcs.begin(), pcs.end(), notes[j].note % 12) == pcs.end()) pcs.push_back (notes[j].note % 12);
+            const bool chord = pcs.size() >= 2;
+            std::vector<int> pitches;
+            for (auto j : group) pitches.push_back (moved (notes[j].note, chord));
+            if (chord) pitches = voiceAs (pitches, to);
+            std::sort (group.begin(), group.end(), [&notes] (size_t a, size_t b) { return notes[a].note < notes[b].note; });
+            for (size_t k = 0; k < group.size(); ++k)
+            {
+                notes[group[k]].note = pitches[k];
+                done[group[k]] = true;
+            }
+        }
+        // (two notes that end up the same, at the same time: one)
+        std::vector<PatternNote> out;
+        for (auto& n : notes)
+        {
+            bool twin = false;
+            for (auto& o : out) if (o.note == n.note && std::abs (o.start - n.start) < tiny) { o.length = juce::jmax (o.length, n.length); twin = true; }
+            if (! twin) out.push_back (n);
+        }
+        sortNotes (out);
+        return out;
+    }
+
+    std::vector<PatternNote> fitToChord (std::vector<PatternNote> notes, double beat, const Chord& c)
+    {
+        if (c.intervals.empty()) return notes;
+        std::vector<size_t> here;
+        for (size_t i = 0; i < notes.size(); ++i) if (std::abs (notes[i].start - beat) < 0.06) here.push_back (i);
+        if (here.empty()) return notes;
+        std::vector<int> pcs;
+        for (auto i : here) if (std::find (pcs.begin(), pcs.end(), notes[i].note % 12) == pcs.end()) pcs.push_back (notes[i].note % 12);
+        if (pcs.size() >= 2)
+        {
+            std::sort (here.begin(), here.end(), [&notes] (size_t a, size_t b) { return notes[a].note < notes[b].note; });
+            std::vector<int> pitches;
+            for (auto i : here) pitches.push_back (notes[i].note);
+            pitches = voiceAs (pitches, c);
+            for (size_t k = 0; k < here.size(); ++k) notes[here[k]].note = pitches[k];
+        }
+        else
+            for (auto i : here) notes[i].note = nearestOf (c.pitchClasses(), notes[i].note);
+        std::vector<PatternNote> out;
+        for (auto& n : notes)
+        {
             bool twin = false;
             for (auto& o : out) if (o.note == n.note && std::abs (o.start - n.start) < tiny) { o.length = juce::jmax (o.length, n.length); twin = true; }
             if (! twin) out.push_back (n);
@@ -803,18 +882,18 @@ namespace ss
         const bool knowBefore = ! group.empty() && beatBefore >= 0 && beatBefore < (int) chordsOnBeats.size()
                                 && ! chordsOnBeats[(size_t) beatBefore].intervals.empty();
 
+        juce::ignoreUnused (knowBefore, key);
         std::vector<int> pitches;
-        if (knowBefore && (oneNote ? group.size() == 1 : group.size() >= 2))
+        if (! oneNote && group.size() >= 3)
         {
-            // like the part just played, moved to the new chord
-            std::vector<PatternNote> moved;
-            for (auto n : group) { n.start = 0.0; moved.push_back (n); }
-            moved = followChord (moved, 0.0, 1.0, chordsOnBeats[(size_t) beatBefore], chord, key);
-            for (auto& n : moved) pitches.push_back (n.note);
+            // where the part's last chord was, made into the new chord (only its notes; root, 3rd and 5th all there)
+            for (auto& n : group) pitches.push_back (n.note);
+            pitches = voiceAs (pitches, chord);
             if (velocity <= 0) velocity = group.front().velocity;
         }
         else
         {
+            // one note: the root near the part's last note; a chord: stacked on the root at or below it
             const int near = ! group.empty() ? group.front().note : centre;
             int root = nearestWithPc (chord.root, near);
             if (oneNote) pitches.push_back (root);
@@ -823,6 +902,7 @@ namespace ss
                 if (root > near) root -= 12;
                 for (auto i : intervals) pitches.push_back (root + i);
             }
+            if (velocity <= 0 && ! group.empty()) velocity = group.front().velocity;
         }
         if (velocity <= 0) velocity = 96;
 

@@ -28,6 +28,13 @@ namespace ss
     // the notes in between move as far as the root did and stay in the key (0..11 major, 12..23 minor). The drums never.
     std::vector<PatternNote> followChord (std::vector<PatternNote>, double fromBeat, double toBeat, const Chord& from, const Chord& to, int key);
 
+    // Notes played together, made into this chord: each to the nearest note of the chord, then its main notes (root,
+    // 3rd, 7th, 5th: as many as there are notes) all there, a doubled or extra one moved to one that's missing. Only
+    // the chord's own notes come out (the same number, lowest first).
+    std::vector<int> voiceAs (std::vector<int> pitches, const Chord&);
+    // The notes starting on `beat` made the chord's own (a chord picked there again): played together, `voiceAs`;
+    // one note that isn't in the chord, its nearest chord note
+    std::vector<PatternNote> fitToChord (std::vector<PatternNote>, double beat, const Chord&);
     // A chord (or one note) put in at `beat` from the piano roll's chord strip, `length` beats long. Notes still
     // sounding at `beat` stop there. When the part played something just before (within two bars), the new notes are
     // those moved to the new chord (`chordsOnBeats`: the chord on each beat), so they sound like the part; otherwise

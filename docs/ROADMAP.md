@@ -641,6 +641,13 @@ Built in steps, each one a build the owner can try:
   - Put in a chord / Put in one note: the menu's first items (picking one reopens the menu); the default is
     `playsChords` (half or more of the part's onsets are two or more notes; empty counts as chords), kept per part
     until another opens.
+- **The chord that goes in is the chord** *(1.12.1; the owner: "it's still not placing the right chords": a G bar
+  got C E G and an Am bar kept A C D, because copying the part's last voicing carried its notes outside the chord
+  along)*: notes played together are made into the new chord by `voiceAs` (each to the nearest chord note, then the
+  root, 3rd, 7th and 5th, as many as there are notes, all there: a doubled or extra note moves to a missing one), in
+  `placeChord` (three or more notes before it; fewer: the chord stamp's voicing) and `followChord` (a group of two
+  or more different notes; a single line keeps the old way: role for role, notes in between with the root, in key).
+  Picking a chord where notes already start makes them its own (`fitToChord`), so picking a bar's chord again tidies it.
 - **The video tutorial** *(1.9.2; the owner asked for "a video tutorial on how to use Song Savant", November 2026)*:
   about five and a half minutes, eight chapters since 1.10.1 (describe your song, your palette, starter parts, ARRANGE, the piano roll, playing it on a MIDI keyboard,
   MASTERCLASS and COACH MY SONG, saving / FAVS / LIBRARY / the manual), the real screens with a cursor, highlights and
