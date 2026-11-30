@@ -648,6 +648,11 @@ Built in steps, each one a build the owner can try:
   `placeChord` (three or more notes before it; fewer: the chord stamp's voicing) and `followChord` (a group of two
   or more different notes; a single line keeps the old way: role for role, notes in between with the root, in key).
   Picking a chord where notes already start makes them its own (`fitToChord`), so picking a bar's chord again tidies it.
+- **The chord goes in where you're looking** *(1.12.2; the owner: "I clicked F and it put A3 and F4 ... some in 3 and
+  some in 4 ... it should place the chord / note in the octave in view")*: picking a chord on the strip no longer
+  reshapes what's there. The notes starting on that beat make way (their length and velocity kept) and the chord goes
+  in whole (`voiced`: TRIAD / 7TH / SPREAD; one note: the root), centred in the keys the grid shows
+  (`chordInRange` with `Grid::visiblePitches`; `putChord`). Notes elsewhere in the bar still follow a changed chord.
 - **The video tutorial** *(1.9.2; the owner asked for "a video tutorial on how to use Song Savant", November 2026)*:
   about five and a half minutes, eight chapters since 1.10.1 (describe your song, your palette, starter parts, ARRANGE, the piano roll, playing it on a MIDI keyboard,
   MASTERCLASS and COACH MY SONG, saving / FAVS / LIBRARY / the manual), the real screens with a cursor, highlights and

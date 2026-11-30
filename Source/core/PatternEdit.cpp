@@ -942,4 +942,35 @@ namespace ss
         for (auto& g : groups) if (g.second.size() >= 2) ++together;
         return together * 2 >= (int) groups.size();
     }
+
+    std::vector<int> chordInRange (const Chord& c, const std::vector<int>& intervals, bool oneNote, int low, int high)
+    {
+        if (high < low) std::swap (low, high);
+        std::vector<int> iv = oneNote || intervals.empty() ? std::vector<int> { 0 } : intervals;
+        const int span = *std::max_element (iv.begin(), iv.end()) - juce::jmin (0, *std::min_element (iv.begin(), iv.end()));
+        const double middle = (low + high) * 0.5 - span * 0.5;      // the root's place, so the chord sits in the middle
+        int root = -1;
+        for (int r = low; r + span <= high; ++r)
+            if (((r % 12) + 12) % 12 == ((c.root % 12) + 12) % 12 && (root < 0 || std::abs (r - middle) < std::abs (root - middle))) root = r;
+        if (root < 0) root = nearestWithPc (c.root, juce::roundToInt (middle));   // (a view too small for it: as near as it gets)
+        std::vector<int> out;
+        for (auto i : iv) out.push_back (juce::jlimit (0, 127, root + i));
+        std::sort (out.begin(), out.end());
+        out.erase (std::unique (out.begin(), out.end()), out.end());
+        return out;
+    }
+
+    std::vector<PatternNote> putChord (std::vector<PatternNote> notes, double beat, double length, const std::vector<int>& pitches, int velocity)
+    {
+        std::vector<PatternNote> out;
+        for (auto n : notes)
+        {
+            if (std::abs (n.start - beat) < 0.06) continue;                             // what started there makes way
+            if (n.start < beat && n.start + n.length > beat + tiny) n.length = juce::jmax (shortest, beat - n.start);   // stops there
+            out.push_back (n);
+        }
+        for (int p : pitches) out.push_back ({ beat, juce::jmax (shortest, length), juce::jlimit (0, 127, p), juce::jlimit (1, 127, velocity) });
+        sortNotes (out);
+        return out;
+    }
 }

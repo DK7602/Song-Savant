@@ -1924,6 +1924,19 @@ namespace
                    "a C chord made into G moves each note to the nearest G note: C E G becomes B D G");
         }
 
+        // the strip puts a chord in the keys you can see, in their middle; what started on that beat makes way
+        {
+            const auto f = ss::chordInRange (chord ("F"), { 0, 4, 7 }, false, 57, 77);    // A3..F5 in view
+            const auto one = ss::chordInRange (chord ("F"), { 0, 4, 7 }, true, 57, 77);
+            const auto high = ss::chordInRange (chord ("G"), { 0, 4, 7 }, false, 72, 96);
+            check (f == std::vector<int> ({ 65, 69, 72 }) && one == std::vector<int> ({ 65 }) && high == std::vector<int> ({ 79, 83, 86 }),
+                   "F with A3..F5 in view: F4 A4 C5 (one note: F4); G with C5..C7 in view: G5 B5 D6");
+            const std::vector<PatternNote> had { { 0.0, 8.0, 50, 90 }, { 4.0, 2.0, 57, 70 }, { 4.0, 2.0, 65, 70 }, { 6.0, 1.0, 60, 90 } };
+            const auto put = ss::putChord (had, 4.0, 2.0, f, 70);
+            check (pitches (put, 4.0, 4.5) == std::vector<int> ({ 65, 69, 72 }) && put.front().length == 4.0 && pitches (put, 6.0, 7.0) == std::vector<int> ({ 60 }),
+                   "the owner's F: the A3 and F4 on that beat make way for F4 A4 C5; a note held into it stops there; the next note stays");
+        }
+
         // a chord from beat 3 of a bar, remembered with the song
         const auto plan = ss::planParts (ss::readBrief ("pop 120 BPM in A minor"));
         ss::Arrangement a;
@@ -3192,13 +3205,21 @@ namespace
                                        + ": one C on the bass line there, and the strip says C from there (" + juce::String ((int) line) + " "
                                        + juce::String (newOnes) + " " + juce::String ((int) countBefore) + "->" + juce::String ((int) pe.notes().size()) + ")");
                             roll.setPutsOneNote (false);
-                            const auto countChord = pe.notes().size();
-                            roll.pickChordAt (free, "Am");               // (notes start there now: they move to Am)
-                            bool moved = pe.notes().size() == countChord;
-                            for (auto& n : pe.notes()) if (std::abs (n.n.start - free) < 1e-6) moved = moved && (n.n.note % 12 == 9 || n.n.note % 12 == 0 || n.n.note % 12 == 4);
+                            roll.pickChordAt (free, "Am");               // a chord there now: the C makes way for Am, in the keys in view
+                            const auto [low, high] = roll.visiblePitchesForTests();
+                            std::vector<int> amPcs;
+                            bool moved = true;
+                            for (auto& n : pe.notes())
+                                if (std::abs (n.n.start - free) < 1e-6)
+                                {
+                                    moved = moved && n.n.note >= low && n.n.note <= high;
+                                    amPcs.push_back (n.n.note % 12);
+                                }
+                            std::sort (amPcs.begin(), amPcs.end());
+                            moved = moved && amPcs == std::vector<int> ({ 0, 4, 9 });
                             roll.pickChordAt (free, {});                 // no chord change there: back to the bar's
                             check (moved && proc.song.arrangement.sections[(size_t) sec].beatChords.count (free) == 0,
-                                   "another chord on that beat moves the note there to it; No chord change here takes it away");
+                                   "Put in a chord, Am, on that beat: A C E in the keys you can see, in place of the C; No chord change here takes the name away");
                         }
                         if (name == "piano-roll-keyboard")
                         {

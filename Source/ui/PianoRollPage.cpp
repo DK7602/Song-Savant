@@ -67,6 +67,12 @@ namespace ss::ui
     class PianoRollPage::Grid : public juce::Component, private juce::ScrollBar::Listener
     {
     public:
+        // the lowest and highest notes you can see now
+        std::pair<int, int> visiblePitches() const
+        {
+            const int a = noteOfRow (topRow), b = noteOfRow (topRow + visibleRows() - 1);
+            return { juce::jmin (a, b), juce::jmax (a, b) };
+        }
         explicit Grid (PianoRollPage& p) : page (p)
         {
             for (auto* b : { &hbar, &vbar })
@@ -1489,6 +1495,8 @@ namespace ss::ui
         });
     }
 
+    std::pair<int, int> PianoRollPage::visiblePitchesForTests() const   { return grid->visiblePitches(); }
+
     bool PianoRollPage::putsOneNote() const
     {
         if (stripMode != 0) return stripMode == 2;
@@ -1514,28 +1522,23 @@ namespace ss::ui
                 for (size_t i = 0; i < before.size() && i < after.size(); ++i)
                     if (before[i].name != after[i].name)
                         notes = followChord (notes, (double) i, (double) i + 1.0, before[i], after[i], plan.key);
-            // a chord picked: its notes on that beat; notes of this part that start there already become its own
+            // a chord picked: it goes in on that beat, in the keys you can see (what started there makes way, its length
+            // and how hard it played kept)
             const auto c = chordFromName (chord);
-            bool startsHere = false;
-            for (auto& n : notes) if (std::abs (n.start - beat) < 0.06) startsHere = true;
-            if (c.has_value() && startsHere) notes = fitToChord (notes, beat, *c);
-            if (c.has_value() && ! startsHere && beat < (int) after.size())
+            if (c.has_value() && beat < (int) after.size())
             {
-                // as long as the chord lasts (to its bar's end at most), and not over the next note
+                double keepLength = 0.0;
+                int velocity = 0;
+                for (auto& n : notes)
+                    if (std::abs (n.start - beat) < 0.06) { keepLength = juce::jmax (keepLength, n.length); velocity = juce::jmax (velocity, n.velocity); }
+                // otherwise as long as the chord lasts (to its bar's end at most), and not over the next note
                 int end = beat + 1;
                 while (end < (int) after.size() && end % 4 != 0 && after[(size_t) end].name == after[(size_t) beat].name) ++end;
                 double until = end;
                 for (auto& n : notes) if (n.start > beat + 0.06) until = juce::jmin (until, n.start);
-                int centre = 60;
-                if (! notes.empty())
-                {
-                    double sum = 0.0;
-                    for (auto& n : notes) sum += n.note;
-                    centre = juce::roundToInt (sum / (double) notes.size());
-                }
-                else if (const auto* p = part())
-                    centre = p->type == PartType::bass ? 40 : p->type == PartType::hook ? 69 : 62;
-                notes = placeChord (notes, beat, until - beat, *c, oneNote, voiced (*c), centre, after, plan.key, 0);
+                const auto [low, high] = grid->visiblePitches();
+                const auto pitches = chordInRange (*c, voiced (*c), oneNote, low, high);
+                notes = putChord (notes, beat, keepLength > 0.0 ? keepLength : until - beat, pitches, velocity > 0 ? velocity : 96);
             }
             if (notes != was)
             {

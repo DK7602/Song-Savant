@@ -42,6 +42,12 @@ namespace ss
     std::vector<PatternNote> placeChord (std::vector<PatternNote>, double beat, double length, const Chord&, bool oneNote,
                                          const std::vector<int>& intervals, int centre, const std::vector<Chord>& chordsOnBeats,
                                          int key, int velocity);
+    // Where a chord picked on the strip goes: its notes (`intervals` on the root; one note: the root) placed in the keys
+    // you can see (`low`..`high`), as near their middle as they fit
+    std::vector<int> chordInRange (const Chord&, const std::vector<int>& intervals, bool oneNote, int low, int high);
+    // These pitches put in at `beat`, `length` beats long: the notes that started on that beat make way, and notes
+    // still sounding there stop there
+    std::vector<PatternNote> putChord (std::vector<PatternNote>, double beat, double length, const std::vector<int>& pitches, int velocity);
     // Whether a part mostly plays chords (two or more different notes at once; an octave isn't a chord), from its notes:
     // an empty part counts as chords
     bool playsChords (const std::vector<PatternNote>&);

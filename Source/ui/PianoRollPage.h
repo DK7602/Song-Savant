@@ -84,6 +84,7 @@ namespace ss::ui
         // you pick (for this part, until another opens)
         bool putsOneNote() const;
         void setPutsOneNote (bool one)                       { stripMode = one ? 2 : 1; }
+        std::pair<int, int> visiblePitchesForTests() const;   // the lowest and highest notes in view
         juce::Rectangle<int> gridBounds() const;
         juce::Rectangle<float> tutorialArea (const juce::String& key) const;   // (the video tutorial: panel, top, title)
 
