@@ -35,7 +35,8 @@ namespace ss
     std::vector<PatternNote> placeChord (std::vector<PatternNote>, double beat, double length, const Chord&, bool oneNote,
                                          const std::vector<int>& intervals, int centre, const std::vector<Chord>& chordsOnBeats,
                                          int key, int velocity);
-    // Whether a part mostly plays chords (two or more notes at once), from its notes: an empty part counts as chords
+    // Whether a part mostly plays chords (two or more different notes at once; an octave isn't a chord), from its notes:
+    // an empty part counts as chords
     bool playsChords (const std::vector<PatternNote>&);
 
     class PatternEditor

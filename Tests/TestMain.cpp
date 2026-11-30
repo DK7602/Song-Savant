@@ -1895,8 +1895,9 @@ namespace
         check (pitches (fresh, 0.0, 8.0) == std::vector<int> ({ 55, 59, 62 }) && fresh.front().start == 2.0 && std::abs (fresh.front().length - 2.0) < 1e-6
                    && pitches (single, 0.0, 8.0) == std::vector<int> ({ 43 }),
                "an empty part: a G chord stacked at or below the part's middle (G3 B3 D4), or one note (G2 for a bass)");
-        check (ss::playsChords ({}) && ss::playsChords (keys) && ! ss::playsChords ({ { 0.0, 1.0, 40, 90 }, { 1.0, 1.0, 43, 90 } }),
-               "the strip puts in what the part plays: chords for chords (and an empty part), one note for a bass line");
+        check (ss::playsChords ({}) && ss::playsChords (keys) && ! ss::playsChords ({ { 0.0, 1.0, 40, 90 }, { 1.0, 1.0, 43, 90 } })
+                   && ! ss::playsChords ({ { 0.0, 1.0, 38, 90 }, { 0.0, 1.0, 50, 90 }, { 2.0, 1.0, 45, 90 } }),
+               "the strip puts in what the part plays: chords for chords (and an empty part), one note for a bass line (octaves too)");
 
         // a chord from beat 3 of a bar, remembered with the song
         const auto plan = ss::planParts (ss::readBrief ("pop 120 BPM in A minor"));
@@ -3163,7 +3164,8 @@ namespace
                             check (free > 0 && line && newOnes == 1 && pe.notes().size() == countBefore + 1 && sx.beatChords.count (free) == 1
                                        && ss::chordsByBeat (plan, sx)[(size_t) free].name == "C",
                                    "a C picked on beat " + juce::String (free % 4 + 1) + " of bar " + juce::String (free / 4 + 1)
-                                       + ": one C on the bass line there, and the strip says C from there");
+                                       + ": one C on the bass line there, and the strip says C from there (" + juce::String ((int) line) + " "
+                                       + juce::String (newOnes) + " " + juce::String ((int) countBefore) + "->" + juce::String ((int) pe.notes().size()) + ")");
                             roll.setPutsOneNote (false);
                             const auto countChord = pe.notes().size();
                             roll.pickChordAt (free, "Am");               // (notes start there now: they move to Am)

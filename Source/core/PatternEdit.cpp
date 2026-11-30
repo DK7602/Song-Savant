@@ -842,16 +842,24 @@ namespace ss
 
     bool playsChords (const std::vector<PatternNote>& notes)
     {
-        std::vector<std::pair<double, int>> groups;           // start, how many notes start there
+        // the notes starting together, by start: which pitch classes (an octave is still one note)
+        std::vector<std::pair<double, std::vector<int>>> groups;
         for (auto& n : notes)
         {
+            const int pc = ((n.note % 12) + 12) % 12;
             bool found = false;
-            for (auto& g : groups) if (std::abs (g.first - n.start) < 0.02) { ++g.second; found = true; break; }
-            if (! found) groups.push_back ({ n.start, 1 });
+            for (auto& g : groups)
+                if (std::abs (g.first - n.start) < 0.02)
+                {
+                    if (std::find (g.second.begin(), g.second.end(), pc) == g.second.end()) g.second.push_back (pc);
+                    found = true;
+                    break;
+                }
+            if (! found) groups.push_back ({ n.start, { pc } });
         }
         if (groups.empty()) return true;
         int together = 0;
-        for (auto& g : groups) if (g.second >= 2) ++together;
+        for (auto& g : groups) if (g.second.size() >= 2) ++together;
         return together * 2 >= (int) groups.size();
     }
 }
