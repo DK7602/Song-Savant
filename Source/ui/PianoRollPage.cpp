@@ -7,7 +7,7 @@ namespace ss::ui
 {
     namespace
     {
-        constexpr float rulerH = 34.0f, velH = 58.0f, barThickness = 10.0f, velGap = 8.0f;
+        constexpr float rulerH = 46.0f, timeH = 16.0f, velH = 58.0f, barThickness = 10.0f, velGap = 8.0f;
         constexpr int lowest = 24, highest = 96;                       // C1 .. C7
 
         juce::String noteName (int n)
@@ -279,6 +279,13 @@ namespace ss::ui
                 page.setStepCursor (xBeat (pos.x));          // STEP INPUT: the cursor goes where you click
                 return;
             }
+            if (ruler.contains (pos) && pos.y < ruler.getY() + timeH && ! e.mods.isPopupMenu())
+            {
+                // the very top: the playhead goes here (drag to move it)
+                page.setCue (ed.snapNearest (beatAt (pos.x)));
+                drag = Drag::cue;
+                return;
+            }
             if (ruler.contains (pos) && ! e.mods.isPopupMenu())
             {
                 // a beat's chord, along the top: pick your own (and put it in)
@@ -356,6 +363,9 @@ namespace ss::ui
                 case Drag::keys:
                     if (const int pitch = yPitch (pos.y); pitch != heard) { heard = pitch; page.preview (pitch); }
                     break;
+                case Drag::cue:
+                    page.setCue (ed.snapNearest (beatAt (pos.x)));
+                    break;
                 case Drag::velocity:
                     ed.dragVelocity (velNote, velocityAt (pos.y));
                     repaint();
@@ -430,7 +440,7 @@ namespace ss::ui
         }
 
     private:
-        enum class Drag { none, keys, velocity, erase, move, resize, box };
+        enum class Drag { none, keys, velocity, erase, move, resize, box, cue };
 
         void layoutAreas()
         {
@@ -587,6 +597,9 @@ namespace ss::ui
             const auto& p = pal();
             g.setColour (p.panelHi.withAlpha (0.9f));
             g.fillRoundedRectangle (ruler.withTrimmedBottom (3.0f), 6.0f);
+            // the playhead's row, along the very top
+            g.setColour (p.bgTop.withAlpha (0.55f));
+            g.fillRoundedRectangle (ruler.withHeight (timeH), 6.0f);
             const auto& arr = page.proc.song.arrangement;
             std::vector<Chord> chords;
             if (page.section >= 0 && page.section < (int) arr.sections.size()) chords = sectionChords (page.plan, arr.sections[(size_t) page.section]);
@@ -600,18 +613,19 @@ namespace ss::ui
                 g.fillRect (x, ruler.getY() + 3.0f, 1.5f, ruler.getHeight() - 6.0f);
                 g.setColour (p.dim);
                 g.setFont (sans (10.5f));
-                g.drawText (juce::String (bar + 1), juce::Rectangle<float> (x + 5.0f, ruler.getY() + 2.0f, 40.0f, 14.0f), juce::Justification::centredLeft, false);
+                g.drawText (juce::String (bar + 1), juce::Rectangle<float> (x + 5.0f, ruler.getY() + 1.0f, 40.0f, timeH - 2.0f), juce::Justification::centredLeft, false);
                 if ((size_t) bar < chords.size())
                 {
                     g.setColour (p.gold);
                     g.setFont (sans (13.5f, true));
-                    g.drawText (chords[(size_t) bar].name, juce::Rectangle<float> (x + 5.0f, ruler.getY() + 14.0f, (float) (4.0 * pxPerBeat) - 8.0f, 17.0f),
+                    g.drawText (chords[(size_t) bar].name, juce::Rectangle<float> (x + 5.0f, ruler.getY() + timeH + 4.0f, (float) (4.0 * pxPerBeat) - 8.0f, 19.0f),
                                 juce::Justification::centredLeft, true);
                 }
                 for (int beat = 1; beat < 4 && pxPerBeat > 14.0; ++beat)
                 {
                     g.setColour (p.dim.withAlpha (0.6f));
-                    g.fillRect ((float) beatX (bar * 4.0 + beat), ruler.getBottom() - 10.0f, 1.0f, 6.0f);
+                    g.fillRect ((float) beatX (bar * 4.0 + beat), ruler.getY() + timeH - 6.0f, 1.0f, 6.0f);
+                    g.fillRect ((float) beatX (bar * 4.0 + beat), ruler.getBottom() - 8.0f, 1.0f, 5.0f);
                 }
                 // your chords from a mid-bar beat on
                 if (page.section >= 0 && page.section < (int) arr.sections.size())
@@ -620,12 +634,12 @@ namespace ss::ui
                         {
                             const float bx = (float) beatX (bar * 4.0 + beat);
                             g.setColour (p.panelHi);
-                            g.fillRect (bx, ruler.getY() + 13.0f, (float) pxPerBeat * (4 - beat), 19.0f);
+                            g.fillRect (bx, ruler.getY() + timeH + 2.0f, (float) pxPerBeat * (4 - beat), 21.0f);
                             g.setColour (p.gold.withAlpha (0.7f));
-                            g.fillRect (bx, ruler.getY() + 12.0f, 1.0f, ruler.getHeight() - 15.0f);
+                            g.fillRect (bx, ruler.getY() + timeH + 1.0f, 1.0f, ruler.getHeight() - timeH - 4.0f);
                             g.setColour (p.gold);
                             g.setFont (sans (12.5f, true));
-                            g.drawText (it->second, juce::Rectangle<float> (bx + 4.0f, ruler.getY() + 14.0f, (float) pxPerBeat * (4 - beat) - 6.0f, 17.0f),
+                            g.drawText (it->second, juce::Rectangle<float> (bx + 4.0f, ruler.getY() + timeH + 4.0f, (float) pxPerBeat * (4 - beat) - 6.0f, 19.0f),
                                         juce::Justification::centredLeft, true);
                         }
             }
@@ -633,7 +647,7 @@ namespace ss::ui
             {
                 const float x = (float) beatX (playhead);
                 juce::Path marker;
-                marker.addTriangle (x - 7.0f, ruler.getY() + 2.0f, x + 7.0f, ruler.getY() + 2.0f, x, ruler.getY() + 12.0f);
+                marker.addTriangle (x - 7.0f, ruler.getY() + 1.0f, x + 7.0f, ruler.getY() + 1.0f, x, ruler.getY() + timeH - 1.0f);
                 g.setColour (p.gold);
                 g.fillPath (marker);
             }
@@ -677,10 +691,12 @@ namespace ss::ui
                     g.setColour (p.gold.withAlpha (0.7f));
                     g.fillRect (keys.getX(), y, keys.getWidth(), rowH);
                 }
-                if (pitch % 12 == 0 || (pitch % 12 == page.plan.key % 12 && rowH >= 12.0f))
+                if (rowH >= 9.0f)
                 {
-                    g.setColour (pitch % 12 == page.plan.key % 12 ? p.goldDeep : juce::Colour (0xff5a5480));
-                    g.setFont (sans (10.0f, true));
+                    // every key's name (the C's and the song's key note stand out)
+                    const bool home = pitch % 12 == page.plan.key % 12, c = pitch % 12 == 0;
+                    g.setColour (home ? p.goldDeep : c ? juce::Colour (0xff4a4470) : juce::Colour (0xff8a84ad));
+                    g.setFont (sans (juce::jmin (10.0f, rowH - 3.0f), home || c));
                     g.drawText (noteName (pitch), juce::Rectangle<float> (keys.getX(), y, keys.getWidth() - 5.0f, rowH), juce::Justification::centredRight, false);
                 }
             }
@@ -974,6 +990,7 @@ namespace ss::ui
         stepChord.clear();
         stepHeld.clear();
         stepCursor = 0.0;
+        cue = 0.0;
         stripMode = 0;
         if (isDrums() && tool == Tool::stamp) tool = Tool::draw;
         status.clear();
@@ -1168,7 +1185,7 @@ namespace ss::ui
         else
         {
             updateSketch();
-            proc.playSketch (SongSavantProcessor::SketchMode::section);
+            proc.playSection (0.0, cue);                 // from the playhead
         }
         updateButtons();
     }
@@ -1196,7 +1213,7 @@ namespace ss::ui
         editor.beginTake (false);
         recording = true;
         updateSketch();
-        proc.playSection (proc.getMetronome() ? 4.0 : 0.0);
+        proc.playSection (proc.getMetronome() ? 4.0 : 0.0, cue);
         updateButtons();
         repaint();
     }
@@ -1310,7 +1327,7 @@ namespace ss::ui
         if (recording && ! proc.isSketchPlaying (SongSavantProcessor::SketchMode::section)) stopRecording();   // (stopped elsewhere)
         const bool playing = proc.isSketchPlaying (SongSavantProcessor::SketchMode::section);
         if (playing != playBtn.getToggleState()) updateButtons();
-        grid->setPlayhead (playing ? proc.sketch.getPosition() : -1.0);
+        grid->setPlayhead (playing ? proc.sketch.getPosition() : cue);    // (stopped: where PLAY starts)
     }
 
     void PianoRollPage::visibilityChanged()
@@ -1497,6 +1514,53 @@ namespace ss::ui
 
     std::pair<int, int> PianoRollPage::visiblePitchesForTests() const   { return grid->visiblePitches(); }
 
+    void PianoRollPage::setCue (double beat)
+    {
+        const double total = editor.visibleBars() * 4.0;
+        cue = juce::jlimit (0.0, juce::jmax (0.0, total - editor.snap), beat);
+        if (proc.isSketchPlaying (SongSavantProcessor::SketchMode::section) && ! recording) proc.playSection (0.0, cue);   // (playing: from there)
+        else grid->setPlayhead (cue);
+    }
+
+    void PianoRollPage::pasteHere()
+    {
+        if (proc.noteClip.empty()) return;
+        const double end = editor.pasteAt (proc.noteClip, cue);
+        std::vector<PatternNote> pasted;
+        for (auto& e : editor.notes()) if (e.selected) pasted.push_back (e.n);
+        edited();
+        nameChordsFrom (pasted);
+        setCue (end);
+    }
+
+    void PianoRollPage::nameChordsFrom (const std::vector<PatternNote>& pasted)
+    {
+        // chords pasted (three or more different notes together, on a beat): the strip says what they are there
+        const auto& a = proc.song.arrangement;
+        if (isDrums() || section < 0 || section >= (int) a.sections.size()) return;
+        std::vector<std::pair<double, std::vector<int>>> groups;
+        for (auto& n : pasted)
+        {
+            bool found = false;
+            for (auto& g : groups) if (std::abs (g.first - n.start) < 0.02) { g.second.push_back (n.note); found = true; break; }
+            if (! found) groups.push_back ({ n.start, { n.note } });
+        }
+        bool changed = false;
+        for (auto& [start, pitches] : groups)
+        {
+            const int beat = juce::roundToInt (start);
+            if (std::abs (start - beat) > 0.02) continue;
+            const auto byBeat = chordsByBeat (plan, proc.song.arrangement.sections[(size_t) section]);
+            if (beat < 0 || beat >= (int) byBeat.size()) continue;
+            if (const auto c = chordFromNotes (pitches, keyUsesFlats (plan.key)); c.has_value() && c->name != byBeat[(size_t) beat].name)
+            {
+                setBeatChord (proc.song.arrangement, plan, section, beat, c->name);
+                changed = true;
+            }
+        }
+        if (changed) chordsChanged();
+    }
+
     bool PianoRollPage::putsOneNote() const
     {
         if (stripMode != 0) return stripMode == 2;
@@ -1536,8 +1600,14 @@ namespace ss::ui
                 while (end < (int) after.size() && end % 4 != 0 && after[(size_t) end].name == after[(size_t) beat].name) ++end;
                 double until = end;
                 for (auto& n : notes) if (n.start > beat + 0.06) until = juce::jmin (until, n.start);
+                // the octave you've been using (what's in view); else the middle of what you can see
                 const auto [low, high] = grid->visiblePitches();
-                const auto pitches = chordInRange (*c, voiced (*c), oneNote, low, high);
+                auto pitches = chordInRange (*c, voiced (*c), oneNote, low, high);
+                if (const int root = rootNear (notes, beat, c->root, low, high); root >= 0)
+                {
+                    pitches.clear();
+                    for (auto i : oneNote ? std::vector<int> { 0 } : voiced (*c)) pitches.push_back (juce::jlimit (0, 127, root + i));
+                }
                 notes = putChord (notes, beat, keepLength > 0.0 ? keepLength : until - beat, pitches, velocity > 0 ? velocity : 96);
             }
             if (notes != was)
@@ -1868,7 +1938,7 @@ namespace ss::ui
         if (key == KP ('a', cmd, 0)) { ed.selectAll(); grid->repaint(); return true; }
         if (key == KP ('c', cmd, 0)) { proc.noteClip = ed.copySelected(); return true; }
         if (key == KP ('x', cmd, 0)) { proc.noteClip = ed.copySelected(); ed.eraseSelected(); edited(); return true; }
-        if (key == KP ('v', cmd, 0)) { ed.paste (proc.noteClip, grid->mouseBeat); edited(); return true; }
+        if (key == KP ('v', cmd, 0)) { pasteHere(); return true; }
         if (key == KP ('d', cmd, 0)) { ed.duplicateSelected(); edited(); return true; }
         if (key == KP ('z', cmd, 0)) { ed.undo(); edited(); return true; }
         if (key == KP ('y', cmd, 0) || key == KP ('z', cmd | juce::ModifierKeys::shiftModifier, 0)) { ed.redo(); edited(); return true; }
@@ -1957,7 +2027,7 @@ namespace ss::ui
         }
         g.setColour (p.dim);
         g.setFont (sans (12.0f));
-        g.drawText ("Click a beat along the top: put in a chord  |  click: add a note  |  drag: move  |  drag its end: longer / shorter  |  "
+        g.drawText ("Top row: move the playhead  |  a beat under it: put in a chord  |  click: add a note  |  drag: move  |  drag its end: longer / shorter  |  "
                     "double-click or right-click: delete  |  Ctrl + drag: select  |  Ctrl+C / V / D  |  Ctrl+Z: undo  |  Space: play",
                     hintArea, juce::Justification::centredLeft, true);
     }

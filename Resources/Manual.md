@@ -318,13 +318,16 @@ The piano roll is where you change a part note by note, or write your own from a
 | ALONE / WITH THE BAND | Hear just this part, or with everything else in the section |
 | UNDO / REDO | Ctrl+Z / Ctrl+Y |
 
-**The grid.** The keyboard is down the left: click a key to hear it. The rows of your song's key are brighter, and in each bar the notes of that bar's chord are lit gold (the brightest is the chord's root), so you can see which notes fit. The chords run along the top.
+**The grid.** The keyboard is down the left, with every key's name on it (the C's and your song's key note stand out): click a key to hear it. The rows of your song's key are brighter, and in each bar the notes of that bar's chord are lit gold (the brightest is the chord's root), so you can see which notes fit. The chords run along the top, and above them a thin row with the bar numbers holds **the playhead**.
+
+**The playhead** (the gold marker and line) shows where things start, even when it's stopped. **Click or drag the thin top row** (with the bar numbers) to move it, to the snap. **Play** (or Space) and **RECORD** start from it, and moving it while it plays carries on from there. **Ctrl+V pastes at the playhead** (the first note you copied lands on it), then the playhead moves to the end of what you pasted, so pressing Ctrl+V again carries on after it.
 
 **Your own chords.** Click along the top, over **any beat**, to put a chord there: the chords in your key with their numbers (I, IV, V, vi...), **Richer** ones (sus, 7ths), or **Any chord** (every root, major, minor, 7, maj7, m7, sus2, sus4, dim). Every section with this name gets it. The gold notes, STAMP CHORDS' THIS BAR and the chord chips follow your chords, and so do the parts Song Savant suggests here. **Your own notes follow too**: in that bar, each note of the old chord moves to the same note of the new one (the root to the new root, the 3rd to the new 3rd, the 7th to the new 7th), staying as close to where it was as it can, and the notes in between move with it and stay in the key. That goes for the part you're in and your other parts in that section (not the drums). **UNDO** takes back this part's notes (the chord stays: pick the old chord again and your notes move back).
 
-- **The chord goes in on that beat, in the keys you can see.** Picking a chord puts its notes on the beat you clicked (TRIAD, 7TH or SPREAD in the CHORD STAMP panel decide how many and how they're spread), in the middle of the keys showing in the piano roll: scroll up or down first to put it higher or lower. Whatever this part had starting on that beat makes way for it (its length and how hard it played are kept). With nothing there before, it lasts until the next chord, the next note or the end of the bar, and a note still sounding there stops where it starts. Pick a bar's chord again to put it back in clean.
+- **The chord goes in on that beat, in the octave you've been using.** Picking a chord puts its notes on the beat you clicked (TRIAD, 7TH or SPREAD in the CHORD STAMP panel decide how many and how they're spread): where you put that chord before, or next to the chord just before it. When none of what you've played is in view (you scrolled to another octave), it goes in the middle of the keys you can see, so scroll there first to put it higher or lower (or drag it afterwards). Whatever this part had starting on that beat makes way for it (its length and how hard it played are kept). With nothing there before, it lasts until the next chord, the next note or the end of the bar, and a note still sounding there stops where it starts. Pick a bar's chord again to put it back in clean.
 - **Put in a chord / Put in one note** (at the top of that menu) picks which goes in. It starts on what the part already plays (chords for keys and pads, one note for a bass or melody line, a chord when the part is empty); pick the other and the menu opens again, ready for the chord. It stays that way for this part until you open another one.
-- **On beat 2, 3 or 4** the chord plays from that beat to the end of the bar, and its name shows there on the strip. **No chord change here** takes it away (the notes there move back to the bar's chord). Song Savant's own parts keep to each bar's chord. **Song Savant's chord here** puts one bar back; **All of Song Savant's chords** puts the whole section back. Under the notes, the **velocity** lane shows how hard each note plays.
+- **On beat 2, 3 or 4** the chord plays from that beat to the end of the bar, and its name shows there on the strip. **No chord change here** takes it away (the notes there move back to the bar's chord). Song Savant's own parts keep to each bar's chord.
+- **Pasted chords name themselves.** When you paste chords (three or more different notes together, on a beat), the strip changes to what they are there ("G", "Fmaj7"...), in every section with this name. **Song Savant's chord here** puts one bar back; **All of Song Savant's chords** puts the whole section back. Under the notes, the **velocity** lane shows how hard each note plays.
 
 **Editing with the mouse**
 
@@ -340,7 +343,7 @@ The piano roll is where you change a part note by note, or write your own from a
 | Keys | What they do |
 | --- | --- |
 | Ctrl+C / Ctrl+X | Copy / cut the selected notes |
-| Ctrl+V | Paste them into the bar under the mouse (or where they came from), in this section or another, in this part or another |
+| Ctrl+V | Paste them at the playhead (which then moves to the end of the paste), in this section or another, in this part or another |
 | Ctrl+D | A copy right after the selection |
 | Ctrl+A | Select every note |
 | Delete | Delete the selected notes |
@@ -349,7 +352,7 @@ The piano roll is where you change a part note by note, or write your own from a
 | Space | Play / stop |
 | Esc | Select nothing (again: DONE) |
 
-**Copying a whole section:** Ctrl+A, Ctrl+C, pick another section, Ctrl+V. Or use **START FROM** > A copy of another section.
+**Copying a whole section:** Ctrl+A, Ctrl+C, pick another section, click the top row at bar 1, Ctrl+V. Or use **START FROM** > A copy of another section.
 
 **The building tools** (the panel on the right)
 

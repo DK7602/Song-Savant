@@ -45,9 +45,16 @@ namespace ss
     // Where a chord picked on the strip goes: its notes (`intervals` on the root; one note: the root) placed in the keys
     // you can see (`low`..`high`), as near their middle as they fit
     std::vector<int> chordInRange (const Chord&, const std::vector<int>& intervals, bool oneNote, int low, int high);
+    // The octave you've been using, for a chord with this root put in at `beat`: the root where you played it before
+    // (the latest before `beat`, else the next after), or the one nearest the lowest note of the chord just before it.
+    // Only what's in view (`low`..`high`) counts; -1 when none of it is (the chord then goes in the view's middle).
+    int rootNear (const std::vector<PatternNote>&, double beat, int rootPitchClass, int low, int high);
     // These pitches put in at `beat`, `length` beats long: the notes that started on that beat make way, and notes
     // still sounding there stop there
     std::vector<PatternNote> putChord (std::vector<PatternNote>, double beat, double length, const std::vector<int>& pitches, int velocity);
+    // The chord these notes make (three or more different notes): its name in the key's spelling (`flats`), the
+    // lowest note as the root when it can be ("C E G" is C, "E G C" is C too); nothing when they make no chord it knows
+    std::optional<Chord> chordFromNotes (const std::vector<int>& pitches, bool flats);
     // Whether a part mostly plays chords (two or more different notes at once; an octave isn't a chord), from its notes:
     // an empty part counts as chords
     bool playsChords (const std::vector<PatternNote>&);
@@ -86,6 +93,9 @@ namespace ss
         void transposeSelected (int semitones);                // up / down (the arrow keys)
         NoteClip copySelected() const;
         void paste (const NoteClip&, double atBar = -1.0);     // at the bar starting at `atBar` beats (-1: where it came from)
+        // At the playhead: the first note copied lands on `beat`, the rest after it as they were (selected after).
+        // Returns where the pasted notes end (the playhead moves there, ready for the next paste).
+        double pasteAt (const NoteClip&, double beat);
         void duplicateSelected();                              // a copy right after the selection
         // ---- from a MIDI keyboard
         // RECORD: a take is one step (one undo), however many notes it adds. `replace`: what was there goes first.

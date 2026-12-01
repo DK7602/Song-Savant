@@ -1937,6 +1937,36 @@ namespace
                    "the owner's F: the A3 and F4 on that beat make way for F4 A4 C5; a note held into it stops there; the next note stays");
         }
 
+        // ... in the octave you've been using: the owner's verse, Am G F C Am F, then C again on bar 7
+        {
+            std::vector<PatternNote> verse;
+            const std::vector<std::vector<int>> bars { { 57, 60, 64 }, { 55, 59, 62 }, { 53, 57, 60 }, { 48, 52, 55 }, { 57, 60, 64 }, { 53, 57, 60 } };
+            for (size_t b = 0; b < bars.size(); ++b) for (int p : bars[b]) verse.push_back ({ b * 4.0, 2.0, p, 90 });
+            const int c = ss::rootNear (verse, 24.0, 0, 45, 72);               // C3 up to C5 in view
+            const int dm = ss::rootNear (verse, 24.0, 2, 45, 72);              // a D: near the F before it (F3)
+            const int scrolled = ss::rootNear (verse, 24.0, 0, 72, 96);        // scrolled up past them all: the view's middle
+            check (c == 48 && dm == 50 && scrolled == -1,
+                   "C again after Am G F C Am F: C3, where the first C went; Dm: D3, next to the F before it; scrolled away: the middle of the view");
+        }
+
+        // chords pasted get their names on the strip; a paste at the playhead
+        {
+            auto name = [] (std::vector<int> p) { const auto c = ss::chordFromNotes (p, false); return c.has_value() ? c->name : juce::String ("-"); };
+            check (name ({ 48, 52, 55 }) == "C" && name ({ 52, 55, 60 }) == "C" && name ({ 55, 59, 62, 65 }) == "G7" && name ({ 57, 60, 64, 67, 71 }) == "Am9"
+                       && name ({ 53, 57, 60 }) == "F" && name ({ 60, 67 }) == "-" && name ({ 55, 59, 62 }) == "G",
+                   "the chord pasted notes make: C E G and E G C are C; G B D F is G7; A C E G B is Am9; two notes, none");
+            ss::Pattern p2;
+            p2.bars = 4;
+            p2.notes = { { 0.0, 4.0, 55, 90 }, { 0.0, 4.0, 59, 90 }, { 0.0, 4.0, 62, 90 } };
+            ss::PatternEditor e2;
+            e2.load (p2, 4);
+            e2.selectAll();
+            const auto clip = e2.copySelected();
+            const double end = e2.pasteAt (clip, 6.0);
+            check (std::abs (end - 10.0) < 1e-9 && pitches (e2.pattern().notes, 6.0, 6.5) == std::vector<int> ({ 55, 59, 62 }),
+                   "a paste at the playhead (beat 3 of bar 2): the chord starts there, and the playhead moves to its end");
+        }
+
         // a chord from beat 3 of a bar, remembered with the song
         const auto plan = ss::planParts (ss::readBrief ("pop 120 BPM in A minor"));
         ss::Arrangement a;
@@ -3218,6 +3248,23 @@ namespace
                             std::sort (amPcs.begin(), amPcs.end());
                             moved = moved && amPcs == std::vector<int> ({ 0, 4, 9 });
                             roll.pickChordAt (free, {});                 // no chord change there: back to the bar's
+                            // the playhead: shown while stopped, PLAY starts there; a paste goes there and names its chords
+                            roll.setCue (8.0);
+                            roll.togglePlay();
+                            const bool fromCue = proc.sketch.getPosition() >= 8.0 - 1e-6;
+                            roll.togglePlay();
+                            {
+                                // (an Em chord on the clipboard, as if copied from another section; bar 4 says G)
+                                ss::NoteClip gClip;
+                                gClip.notes = { { 0.0, 4.0, 40, 90 }, { 0.0, 4.0, 43, 90 }, { 0.0, 4.0, 47, 90 } };
+                                proc.noteClip = gClip;
+                            }
+                            roll.setCue (12.0);
+                            roll.pasteHere();
+                            const auto namedNow = ss::chordsByBeat (plan, proc.song.arrangement.sections[(size_t) sec]);
+                            check (fromCue && std::abs (roll.getCue() - 16.0) < 1e-6 && namedNow.size() > 12 && namedNow[12].name == "Em",
+                                   "the playhead: PLAY starts from it (bar 3), a paste goes there (an Em chord on bar 4), the strip says Em there, and the "
+                                   "playhead moves to the end of the paste");
                             check (moved && proc.song.arrangement.sections[(size_t) sec].beatChords.count (free) == 0,
                                    "Put in a chord, Am, on that beat: A C E in the keys you can see, in place of the C; No chord change here takes the name away");
                         }

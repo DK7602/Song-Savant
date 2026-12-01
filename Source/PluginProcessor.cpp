@@ -74,12 +74,12 @@ bool SongSavantProcessor::nextKeyEvent (KeyEvent& e)
     return false;
 }
 
-void SongSavantProcessor::playSection (double countIn)
+void SongSavantProcessor::playSection (double countIn, double from)
 {
     sketchMode = SketchMode::section;
     sketch.setSong (sectionSketch);
     applySolo();
-    sketch.play (0.0, countIn);
+    sketch.play (juce::jmax (0.0, from), countIn);
 }
 
 void SongSavantProcessor::setMetronome (bool on)

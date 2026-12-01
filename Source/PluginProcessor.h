@@ -82,7 +82,8 @@ public:
     bool nextKeyEvent (KeyEvent&);                      // the message thread: the next note played (false: none waiting)
     int keyboardActivity() const                        { return keyActivity.load(); }   // goes up with every note played
     void keyboardEvent (const juce::MidiMessage&, int sampleOffset);   // (the audio thread; also the tests)
-    void playSection (double countIn);                  // RECORD: the piano roll's section from its start, after a count-in
+    // The piano roll's section, looped, from `from` beats (its playhead), after `countIn` beats of clicks (RECORD)
+    void playSection (double countIn, double from = 0.0);
     void setMetronome (bool on);                        // METRONOME (kept for next time)
     bool getMetronome() const                           { return sketch.metronome.load(); }
 

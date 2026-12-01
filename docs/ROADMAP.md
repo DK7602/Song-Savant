@@ -653,6 +653,20 @@ Built in steps, each one a build the owner can try:
   reshapes what's there. The notes starting on that beat make way (their length and velocity kept) and the chord goes
   in whole (`voiced`: TRIAD / 7TH / SPREAD; one note: the root), centred in the keys the grid shows
   (`chordInRange` with `Grid::visiblePitches`; `putChord`). Notes elsewhere in the bar still follow a changed chord.
+- **The piano roll's playhead, pasted chords named, every key named** *(1.13.0; the owner: picked chords should "default
+  to the previous used octave"; "I need a playhead to move so I can copy / paste in specific areas and start / stop
+  from specific areas, but the playhead only appears while playing"; "I copy / pasted chords and they pasted right but
+  the chord on the timeline did not update"; "display every note")*:
+  - A picked chord goes in at `rootNear`: the same root where you put it before (latest before, else first after),
+    else the root nearest the lowest note of the chord before it; only notes in view count, else the view's middle.
+  - The ruler is taller (46): a 16-pixel row on top (bar numbers, the playhead's marker) and the chord row under it.
+    Clicking or dragging the top row sets the page's `cue` (snapped); stopped, the grid shows the playhead there.
+    PLAY and RECORD start from it (`playSection (countIn, from)`); moving it while playing plays from there.
+  - Ctrl+V pastes at the playhead (`PatternEditor::pasteAt`: the clip's first note on it) and moves the playhead to
+    the paste's end (it used to go to the bar under the mouse). Pasted groups of three or more different notes on a
+    beat rename the strip there (`chordFromNotes`: exact pitch classes, the bass as the root first, then the
+    plainest name; `setBeatChord`, without moving any notes).
+  - Every key on the keyboard has its name (C's and the key note bold).
 - **The video tutorial** *(1.9.2; the owner asked for "a video tutorial on how to use Song Savant", November 2026)*:
   about five and a half minutes, eight chapters since 1.10.1 (describe your song, your palette, starter parts, ARRANGE, the piano roll, playing it on a MIDI keyboard,
   MASTERCLASS and COACH MY SONG, saving / FAVS / LIBRARY / the manual), the real screens with a cursor, highlights and

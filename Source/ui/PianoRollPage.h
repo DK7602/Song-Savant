@@ -69,6 +69,11 @@ namespace ss::ui
         bool isStepInput() const                         { return stepInput; }
         double getStepCursor() const                     { return stepCursor; }
         void setStepCursor (double beat);
+        // The playhead: where PLAY and RECORD start and Ctrl+V pastes. Shown when stopped too; click or drag the row
+        // along the very top (over the chords) to move it. Moving it while playing plays from there.
+        void setCue (double beat);
+        double getCue() const                                { return cue; }
+        void pasteHere();                                    // Ctrl+V: at the playhead, which moves to the end of it
         void keyEvent (int note, int velocity, double beat);   // a key down (velocity > 0) or up, where the playback was
         void updateButtonsForTests()                     { updateButtons(); }
         juce::File writeMidi();                          // what the drag chip drags
@@ -120,6 +125,8 @@ namespace ss::ui
         int stepVelocity = 0;
         bool recording = false, stepInput = false;
         double stepCursor = 0.0;
+        double cue = 0.0;                                    // the playhead while stopped (beats from the section's start)
+        void nameChordsFrom (const std::vector<PatternNote>&);   // pasted chords: the strip says what they are
         void chordsChanged();
         std::vector<Chord> chordsHere() const;              // the open section's chord for each bar
         std::vector<Chord> beatsHere() const;               // ... and for each beat

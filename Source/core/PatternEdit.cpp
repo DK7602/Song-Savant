@@ -240,6 +240,26 @@ namespace ss
         changed();
     }
 
+    double PatternEditor::pasteAt (const NoteClip& clip, double beat)
+    {
+        if (clip.empty()) return beat;
+        const double total = visible * 4.0;
+        double first = clip.notes.front().start, last = 0.0;
+        for (auto& n : clip.notes) { first = juce::jmin (first, n.start); last = juce::jmax (last, n.start + n.length); }
+        const double at = juce::jmax (0.0, beat);
+        checkpoint();
+        for (auto& i : items) i.selected = false;
+        for (auto n : clip.notes)
+        {
+            n.start = at + (n.start - first);
+            if (n.start >= total - tiny) continue;                 // past the section's end
+            n.length = juce::jmin (n.length, total - n.start);
+            items.push_back ({ n, true });
+        }
+        changed();
+        return juce::jmin (total, at + (last - first));
+    }
+
     void PatternEditor::pasteOver (const std::vector<PatternNote>& notes, int bars, double atBar)
     {
         const double total = visible * 4.0;
@@ -972,5 +992,69 @@ namespace ss
         for (int p : pitches) out.push_back ({ beat, juce::jmax (shortest, length), juce::jlimit (0, 127, p), juce::jlimit (1, 127, velocity) });
         sortNotes (out);
         return out;
+    }
+
+    int rootNear (const std::vector<PatternNote>& notes, double beat, int rootPitchClass, int low, int high)
+    {
+        // the notes that start together (not on `beat`: they make way), by their lowest note
+        std::vector<std::pair<double, int>> groups;                 // start, lowest note
+        for (auto& n : notes)
+        {
+            if (std::abs (n.start - beat) < 0.06) continue;
+            bool found = false;
+            for (auto& g : groups) if (std::abs (g.first - n.start) < 0.02) { g.second = juce::jmin (g.second, n.note); found = true; break; }
+            if (! found) groups.push_back ({ n.start, n.note });
+        }
+        std::sort (groups.begin(), groups.end());
+        const int pc = ((rootPitchClass % 12) + 12) % 12;
+        auto inView = [low, high] (int n) { return n >= low && n <= high; };
+        // the same root where you put it before: the latest before, else the first after
+        int before = -1, after = -1;
+        for (auto& [start, lowest] : groups)
+            if (inView (lowest) && ((lowest % 12) + 12) % 12 == pc)
+            {
+                if (start < beat) before = lowest;
+                else if (after < 0) after = lowest;
+            }
+        if (before >= 0) return before;
+        if (after >= 0) return after;
+        // else near the chord just before (or, at the start, just after)
+        int near = -1;
+        for (auto& [start, lowest] : groups) if (inView (lowest) && start < beat) near = lowest;
+        if (near < 0) for (auto& [start, lowest] : groups) if (inView (lowest) && start > beat) { near = lowest; break; }
+        return near < 0 ? -1 : nearestWithPc (pc, near);
+    }
+
+    std::optional<Chord> chordFromNotes (const std::vector<int>& pitches, bool flats)
+    {
+        std::vector<int> pcs;
+        int bass = 1000;
+        for (int p : pitches)
+        {
+            const int pc = ((p % 12) + 12) % 12;
+            if (std::find (pcs.begin(), pcs.end(), pc) == pcs.end()) pcs.push_back (pc);
+            bass = juce::jmin (bass, p);
+        }
+        if (pcs.size() < 3) return std::nullopt;
+        std::sort (pcs.begin(), pcs.end());
+        const int bassPc = ((bass % 12) + 12) % 12;
+        std::optional<Chord> best;
+        int bestScore = 1000;
+        int rank = 0;
+        for (auto* suffix : { "", "m", "7", "maj7", "m7", "sus4", "sus2", "dim", "aug", "6", "m6", "9", "m9", "maj9", "add9", "m7b5", "dim7", "7sus4" })
+        {
+            for (int root = 0; root < 12; ++root)
+            {
+                auto c = chordFromName (pitchName (root, flats) + suffix);
+                if (! c.has_value()) continue;
+                auto cp = c->pitchClasses();
+                std::sort (cp.begin(), cp.end());
+                if (cp != pcs) continue;
+                const int score = (root == bassPc ? 0 : 100) + rank;     // the bass as the root first, then the plainest name
+                if (score < bestScore) { bestScore = score; best = c; }
+            }
+            ++rank;
+        }
+        return best;
     }
 }
