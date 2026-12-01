@@ -110,6 +110,31 @@ namespace ss::ui
         juce::String placeholder;
     };
 
+    // "Copy these chords to...": tick the sections that get them, then COPY (Esc or CANCEL: nothing)
+    class PickSectionsPanel : public juce::Component
+    {
+    public:
+        PickSectionsPanel();
+        std::function<void (const juce::StringArray&)> onDone;     // the sections ticked
+        void start (const juce::String& title, const juce::StringArray& names);
+        bool isOpen() const                                          { return open; }
+        void tick (const juce::String& name, bool on);               // (also the tests)
+        juce::StringArray picked() const;
+        void finish (bool keep);
+        int idealHeight() const;
+        void paint (juce::Graphics&) override;
+        void resized() override;
+        bool keyPressed (const juce::KeyPress&) override;
+
+    private:
+        juce::OwnedArray<PillButton> ticks;
+        PillButton allBtn { "ALL", PillButton::Style::subtle }, copyBtn { "COPY", PillButton::Style::gold },
+                   cancelBtn { "CANCEL", PillButton::Style::outline };
+        juce::String title;
+        bool open = false;
+        void updateCopy();
+    };
+
     // A thin progress bar with the current step written under it
     class ProgressStrip : public juce::Component
     {

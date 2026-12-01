@@ -1983,6 +1983,21 @@ namespace
                    && a.sections[0].beatChords.count (2) == 1 && back.sections[1].beatChords.count (2) == 1 && ss::hasOwnChords (a, 0)
                    && a.sections[1].beatChords.count (2) == 1,
                "a G from beat 3 of bar 1 (every verse), to the bar's end; saved with the song");
+        {
+            // "Copy these chords to...": the verse's chords (and its mid-bar G) to every chorus; a 4-bar chorus repeats them
+            auto b = a;
+            ss::ArrangementSection chorus;
+            chorus.name = "Chorus";
+            chorus.bars = 4;
+            b.sections.push_back (chorus);
+            b.sections.push_back (chorus);
+            const bool copied = ss::copySectionChords (b, plan, 0, "Chorus");
+            const auto cb = ss::chordsByBeat (plan, b.sections[3]);
+            check (copied && b.sections[2].chords == juce::StringArray ({ "Am", "F", "Am", "F" }) && b.sections[3].chords == b.sections[2].chords
+                       && cb[2].name == "G" && cb[10].name == "G" && cb[12].name == "F" && ! ss::copySectionChords (b, plan, 0, "Verse")
+                       && ! ss::copySectionChords (b, plan, 0, "Bridge"),
+                   "Copy these chords to...: the verse's Am F (G on beat 3) in every chorus, repeated over its 4 bars");
+        }
         ss::setBeatChord (a, plan, 0, 2, {});
         ss::setBeatChord (a, plan, 0, 6, "C");
         ss::setSectionBars (a, 0, 1);
@@ -3248,6 +3263,21 @@ namespace
                             std::sort (amPcs.begin(), amPcs.end());
                             moved = moved && amPcs == std::vector<int> ({ 0, 4, 9 });
                             roll.pickChordAt (free, {});                 // no chord change there: back to the bar's
+                            // Copy these chords to... the verse: your bass there follows them
+                            {
+                                const auto chorusChords = ss::chordsByBeat (plan, proc.song.arrangement.sections[(size_t) sec]);
+                                roll.showCopyChords();
+                                auto& panel = roll.getCopyChordsPanel();
+                                const bool shown = panel.isVisible();
+                                panel.tick ("Verse", true);
+                                panel.finish (true);
+                                int verse = -1;
+                                for (size_t i = 0; i < proc.song.arrangement.sections.size() && verse < 0; ++i) if (proc.song.arrangement.sections[i].name == "Verse") verse = (int) i;
+                                const auto verseChords = ss::chordsByBeat (plan, proc.song.arrangement.sections[(size_t) verse]);
+                                check (shown && verse >= 0 && verseChords.size() >= 8 && verseChords[0].name == chorusChords[0].name
+                                           && verseChords[4].name == chorusChords[4].name && roll.getStatus().contains ("copied to: Verse"),
+                                       "the piano roll: Copy these chords to... the Verse: it has the chorus's chords (" + verseChords[0].name + ", " + verseChords[4].name + ")");
+                            }
                             // the playhead: shown while stopped, PLAY starts there; a paste goes there and names its chords
                             roll.setCue (8.0);
                             roll.togglePlay();
@@ -3503,9 +3533,38 @@ namespace
                         ar.undo();
                         check (opened && typed == 12 && capped == 64 && kept == 64 && ar.getArrangement().sections[1].bars == bars0 && ! prompt.isVisible(),
                                "ARRANGE: a section's bars typed in (" + juce::String (bars0) + " -> " + juce::String (typed) + "), never past 64, Escape changes nothing, UNDO");
+                        // "Copy its chords to...": the first section's chords to the hooks (one UNDO step)
+                        {
+                            const auto plan = proc.song.partsPlan();
+                            const auto first = ar.getArrangement().sections[0].name;
+                            juce::String other;
+                            for (auto& sx : ar.getArrangement().sections) if (sx.name != first && other.isEmpty()) other = sx.name;
+                            ar.copyChords (0, { 300, 200, 180, 56 });
+                            auto& panel = ar.getCopyChordsPanel();
+                            const bool shown = panel.isVisible() && panel.isOpen();
+                            panel.tick (other, true);
+                            panel.finish (true);
+                            juce::StringArray want, got;
+                            for (auto& c : ss::sectionChords (plan, ar.getArrangement().sections[0])) want.add (c.name);
+                            int otherIdx = -1;
+                            for (size_t i = 0; i < ar.getArrangement().sections.size() && otherIdx < 0; ++i) if (ar.getArrangement().sections[i].name == other) otherIdx = (int) i;
+                            for (auto& c : ss::sectionChords (plan, ar.getArrangement().sections[(size_t) otherIdx])) got.add (c.name);
+                            const bool same = got.size() > 0 && got[0] == want[0] && (want.size() < 2 || got.size() < 2 || got[1] == want[1]);
+                            ar.undo();
+                            check (shown && same && ! panel.isVisible() && ! ss::hasOwnChords (ar.getArrangement(), otherIdx),
+                                   "ARRANGE: Copy its chords to... the " + other + ": it has the " + first + "'s chords (" + got.joinIntoString (" ") + "); UNDO takes them back");
+                        }
                         // (the picture: the box open on the first verse)
                         ar.typeBars (1, ar.getLocalArea (&ar.getGrid(), juce::Rectangle<int> ((int) ar.getGrid().sectionX (1), 0, 180, 56)));
                         prompt.box.setText ("16", false);
+                    }
+                    if (name == "arrange-copy-chords")
+                    {
+                        // (the picture: Copy its chords to..., open on the first hook, one section ticked)
+                        auto& ar = e->getView().getArrange();
+                        ar.resized();
+                        ar.copyChords (1, ar.getLocalArea (&ar.getGrid(), juce::Rectangle<int> ((int) ar.getGrid().sectionX (1), 0, 180, 56)));
+                        ar.getCopyChordsPanel().tick ("Verse", true);
                     }
                     if (name == "arrange-blank-map")
                     {
@@ -3793,6 +3852,7 @@ namespace
         shoot ("arrange-blank", false, 1240, 820, 5, {}, "trap 142 BPM in A minor");
         shoot ("arrange-bars", false, 1240, 820, 5, {}, "trap 142 BPM in A minor");
         shoot ("arrange-blank-map", false, 1240, 820, 5, {}, "trap 142 BPM in A minor");
+        shoot ("arrange-copy-chords", false, 1240, 820, 5, {}, "trap 142 BPM in A minor");
         shoot ("favorites", false, 1240, 820, 6, {}, "dark moody trap, 142 BPM in A minor");
         shoot ("song-drum-map", false, 1240, 820, 0, {}, "warm modern country, 96 BPM in G major");
         shoot ("favorites-small", false, 1060, 780, 6, {}, "warm modern country, 96 BPM in G major");

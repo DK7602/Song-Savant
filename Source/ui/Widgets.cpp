@@ -425,4 +425,110 @@ namespace ss::ui
         if (down) iconArea = iconArea.translated (0.0f, 1.0f);
         drawIcon (g, icon, getToggleState(), iconArea);
     }
+
+    //==============================================================================
+    PickSectionsPanel::PickSectionsPanel()
+    {
+        setWantsKeyboardFocus (true);
+        allBtn.onClick = [this]
+        {
+            const bool every = picked().size() < ticks.size();
+            for (auto* t : ticks) t->setToggleState (every, juce::dontSendNotification);
+            updateCopy();
+        };
+        copyBtn.onClick = [this] { finish (true); };
+        cancelBtn.onClick = [this] { finish (false); };
+        for (auto* b : { &allBtn, &copyBtn, &cancelBtn }) { b->setWantsKeyboardFocus (false); addAndMakeVisible (b); }
+    }
+
+    void PickSectionsPanel::start (const juce::String& t, const juce::StringArray& names)
+    {
+        title = t;
+        ticks.clear();
+        for (auto& n : names)
+        {
+            auto* b = ticks.add (new PillButton (n.toUpperCase(), PillButton::Style::subtle));
+            b->setComponentID ("tab");
+            b->setName (n);
+            b->setWantsKeyboardFocus (false);
+            b->onClick = [this, b] { b->setToggleState (! b->getToggleState(), juce::dontSendNotification); updateCopy(); };
+            addAndMakeVisible (b);
+        }
+        open = true;
+        updateCopy();
+        setSize (getWidth() > 0 ? getWidth() : 380, idealHeight());
+        resized();
+        setVisible (true);
+        toFront (true);
+        grabKeyboardFocus();
+        repaint();
+    }
+
+    void PickSectionsPanel::tick (const juce::String& name, bool on)
+    {
+        for (auto* t : ticks) if (t->getName() == name) t->setToggleState (on, juce::dontSendNotification);
+        updateCopy();
+    }
+
+    juce::StringArray PickSectionsPanel::picked() const
+    {
+        juce::StringArray out;
+        for (auto* t : ticks) if (t->getToggleState()) out.add (t->getName());
+        return out;
+    }
+
+    void PickSectionsPanel::updateCopy()
+    {
+        copyBtn.setEnabled (! picked().isEmpty());
+        allBtn.setButtonText (picked().size() == ticks.size() && ! ticks.isEmpty() ? "NONE" : "ALL");
+    }
+
+    void PickSectionsPanel::finish (bool keep)
+    {
+        if (! open) return;
+        open = false;
+        setVisible (false);
+        const auto chosen = picked();
+        if (keep && ! chosen.isEmpty() && onDone) onDone (chosen);
+    }
+
+    int PickSectionsPanel::idealHeight() const
+    {
+        const int rows = juce::jmax (1, (ticks.size() + 2) / 3);
+        return 46 + rows * 40 + 54;
+    }
+
+    void PickSectionsPanel::paint (juce::Graphics& g)
+    {
+        const auto& p = pal();
+        auto r = getLocalBounds().toFloat().reduced (1.0f);
+        g.setColour (p.panelHi);
+        g.fillRoundedRectangle (r, 14.0f);
+        g.setColour (p.gold.withAlpha (0.8f));
+        g.drawRoundedRectangle (r, 14.0f, 1.5f);
+        g.setFont (sans (12.5f, true));
+        g.drawText (title, r.reduced (16.0f, 0.0f).withHeight (40.0f).withY (r.getY() + 4.0f), juce::Justification::centredLeft, true);
+    }
+
+    void PickSectionsPanel::resized()
+    {
+        auto r = getLocalBounds().reduced (14, 0);
+        r.removeFromTop (44);
+        auto bottom = r.removeFromBottom (50);
+        const int w = r.getWidth() / 3;
+        for (int i = 0; i < ticks.size(); ++i)
+            ticks[i]->setBounds (r.getX() + (i % 3) * w, r.getY() + (i / 3) * 40, w - 6, 34);
+        bottom = bottom.withSizeKeepingCentre (bottom.getWidth(), 36);
+        copyBtn.setBounds (bottom.removeFromRight (96));
+        bottom.removeFromRight (8);
+        cancelBtn.setBounds (bottom.removeFromRight (100));
+        allBtn.setBounds (bottom.removeFromLeft (80));
+    }
+
+    bool PickSectionsPanel::keyPressed (const juce::KeyPress& k)
+    {
+        if (k == juce::KeyPress::escapeKey) { finish (false); return true; }
+        if (k == juce::KeyPress::returnKey) { if (! picked().isEmpty()) finish (true); return true; }
+        return false;
+    }
 }

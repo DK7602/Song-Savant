@@ -609,6 +609,7 @@ namespace ss::ui
             edit ([s, bars] (Arrangement& a) { setSectionBars (a, s, bars); });
         };
         addChildComponent (barsPrompt);
+        addChildComponent (copyPanel);
         undoBtn.setTooltip ("Take back your last change to the map (Ctrl+Z)");
         undoBtn.onClick = [this] { undo(); };
         redoBtn.setTooltip ("Put it back again (Ctrl+Y)");
@@ -920,6 +921,7 @@ namespace ss::ui
             m.addSubMenu ("Length", lengths);
             m.addItem (5, "Type the number of bars...");
             m.addItem (1, "Copy this section (right after it)");
+            m.addItem (6, "Copy its chords to...", sectionNamesInSong (proc.song.arrangement).size() > 1);
             m.addItem (2, "Move left", s > 0);
             m.addItem (3, "Move right", s + 1 < n);
             m.addSeparator();
@@ -945,6 +947,7 @@ namespace ss::ui
             else if (r == 3)   safe->moveSectionTo (s, s + 2);
             else if (r == 4)   safe->deleteSection (s);
             else if (r == 5)   safe->typeBars (s, safe->getLocalArea (nullptr, area));
+            else if (r == 6)   safe->copyChords (s, safe->getLocalArea (nullptr, area));
         });
     }
 
@@ -996,6 +999,37 @@ namespace ss::ui
         r = r.constrainedWithin (getLocalBounds().reduced (8));
         barsPrompt.setBounds (r);
         barsPrompt.start (sections[(size_t) section].name, sections[(size_t) section].bars);
+    }
+
+    void ArrangePage::copyChords (int section, juce::Rectangle<int> near)
+    {
+        const auto& a = proc.song.arrangement;
+        if (section < 0 || section >= (int) a.sections.size()) return;
+        auto names = sectionNamesInSong (a);
+        names.removeString (a.sections[(size_t) section].name);
+        if (names.isEmpty()) return;
+        copyPanel.onDone = [this, section] (const juce::StringArray& picked) { copyChordsTo (section, picked); };
+        copyPanel.setSize (420, 10);
+        copyPanel.start ("COPY THE " + a.sections[(size_t) section].name.toUpperCase() + "'S CHORDS TO:", names);
+        auto r = copyPanel.getBounds().withPosition (near.getX(), near.getBottom() + 6);
+        copyPanel.setBounds (r.constrainedWithin (getLocalBounds().reduced (8)));
+    }
+
+    void ArrangePage::copyChordsTo (int section, const juce::StringArray& names)
+    {
+        // the chords: one step for UNDO; then your own notes in those sections follow them
+        std::vector<std::pair<int, std::vector<Chord>>> before;
+        for (auto& name : names)
+            for (size_t i = 0; i < proc.song.arrangement.sections.size(); ++i)
+                if (proc.song.arrangement.sections[i].name == name)
+                {
+                    before.push_back ({ (int) i, chordsByBeat (plan, proc.song.arrangement.sections[i]) });
+                    break;
+                }
+        edit ([this, section, names] (Arrangement& a) { for (auto& name : names) copySectionChords (a, plan, section, name); });
+        for (auto& [i, chords] : before)
+            proc.song.followChords (i, chords, chordsByBeat (plan, proc.song.arrangement.sections[(size_t) i]), {}, 1.0);
+        changed();
     }
 
     void ArrangePage::blankMap()

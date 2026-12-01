@@ -74,6 +74,11 @@ namespace ss::ui
         void setCue (double beat);
         double getCue() const                                { return cue; }
         void pasteHere();                                    // Ctrl+V: at the playhead, which moves to the end of it
+        // "Copy these chords to...": the strip's menu opens a box to tick the other sections; COPY gives them this
+        // section's chords (bar for bar), and your notes there follow them
+        void showCopyChords();
+        void copyChordsTo (const juce::StringArray& sectionNames);
+        PickSectionsPanel& getCopyChordsPanel()              { return copyPanel; }
         void keyEvent (int note, int velocity, double beat);   // a key down (velocity > 0) or up, where the playback was
         void updateButtonsForTests()                     { updateButtons(); }
         juce::File writeMidi();                          // what the drag chip drags
@@ -126,6 +131,7 @@ namespace ss::ui
         bool recording = false, stepInput = false;
         double stepCursor = 0.0;
         double cue = 0.0;                                    // the playhead while stopped (beats from the section's start)
+        PickSectionsPanel copyPanel;
         void nameChordsFrom (const std::vector<PatternNote>&);   // pasted chords: the strip says what they are
         void chordsChanged();
         std::vector<Chord> chordsHere() const;              // the open section's chord for each bar

@@ -96,6 +96,9 @@ namespace ss
     // it's that bar's chord (setSectionChord); on another beat it plays from there to the bar's end. An empty chord
     // takes a mid-bar one away (on a first beat: Song Savant's chord back). Song Savant's own parts follow the bars' chords.
     void setBeatChord (Arrangement&, const PartsPlan&, int section, int beat, const juce::String& chord);
+    // "Copy these chords to...": a section's chords (each bar's, and yours mid-bar) given to every section named
+    // `toName`, bar for bar; a longer section repeats them, a shorter one takes the first bars. False: no such section.
+    bool copySectionChords (Arrangement&, const PartsPlan&, int fromSection, const juce::String& toName);
     // The chord on each beat of a section (its bars x 4): the bars' chords, and yours from a mid-bar beat on
     std::vector<Chord> chordsByBeat (const PartsPlan&, const ArrangementSection&);
     std::vector<Chord> styleChords (const PartsPlan&, const ArrangementSection&);   // what Song Savant would play there

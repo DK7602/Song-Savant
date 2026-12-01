@@ -130,6 +130,9 @@ namespace ss::ui
         void deleteSection (int section);
         void typeBars (int section, juce::Rectangle<int> near);   // "Type the number of bars...": the box opens near there
         BarsPrompt& getBarsPrompt()                          { return barsPrompt; }
+        void copyChords (int section, juce::Rectangle<int> near);   // "Copy its chords to...": tick the sections that get them
+        void copyChordsTo (int section, const juce::StringArray& names);   // (one step for UNDO; your notes there follow)
+        PickSectionsPanel& getCopyChordsPanel()              { return copyPanel; }
         void blankMap();                                     // BLANK MAP: a blank song (or, in one, its map emptied: UNDO)
         void undo();
         void redo();
@@ -165,6 +168,7 @@ namespace ss::ui
         juce::Viewport view;
         ArrangementGrid grid;
         BarsPrompt barsPrompt;
+        PickSectionsPanel copyPanel;
         int barsSection = -1;                                // the section the bars box is for
 
         std::vector<ArrangementPart> parts;

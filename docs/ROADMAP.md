@@ -667,6 +667,12 @@ Built in steps, each one a build the owner can try:
     beat rename the strip there (`chordFromNotes`: exact pitch classes, the bass as the root first, then the
     plainest name; `setBeatChord`, without moving any notes).
   - Every key on the keyboard has its name (C's and the key note bold).
+- **Copy these chords to...** *(1.14.0; the owner asked for "a quick way to copy / paste a set of chords like other DAWs
+  ... if I build an 8-bar loop but want it throughout multiple parts of the song", then "yes" to ticking sections)*:
+  the chord strip's menu (and a section's menu on ARRANGE: "Copy its chords to...") opens `PickSectionsPanel` (tick
+  the other section names, ALL / NONE, COPY, CANCEL, Esc). `copySectionChords` gives every section of a ticked name
+  the source's bar chords bar for bar (repeated over a longer section, `ownChords`) and its mid-bar chords; your own
+  notes there follow (`SongSession::followChords`, a beat at a time). On ARRANGE it's one UNDO step for the chords.
 - **The video tutorial** *(1.9.2; the owner asked for "a video tutorial on how to use Song Savant", November 2026)*:
   about five and a half minutes, eight chapters since 1.10.1 (describe your song, your palette, starter parts, ARRANGE, the piano roll, playing it on a MIDI keyboard,
   MASTERCLASS and COACH MY SONG, saving / FAVS / LIBRARY / the manual), the real screens with a cursor, highlights and

@@ -470,6 +470,32 @@ namespace ss
         }
     }
 
+    bool copySectionChords (Arrangement& a, const PartsPlan& plan, int fromSection, const juce::String& toName)
+    {
+        if (fromSection < 0 || fromSection >= (int) a.sections.size()) return false;
+        const auto source = a.sections[(size_t) fromSection];
+        if (source.name == toName) return false;
+        juce::StringArray bars;
+        for (auto& c : sectionChords (plan, source)) bars.add (c.name);
+        if (bars.isEmpty()) return false;
+        bool any = false;
+        for (auto& s : a.sections)
+        {
+            if (s.name != toName) continue;
+            juce::StringArray chords;
+            for (int b = 0; b < s.bars; ++b) chords.add (bars[b % bars.size()]);
+            s.chords = chords;
+            s.ownChords = true;
+            s.beatChords.clear();
+            for (int b = 0; b < s.bars; ++b)
+                for (int beat = 1; beat < 4; ++beat)
+                    if (auto it = source.beatChords.find ((b % source.bars) * 4 + beat); it != source.beatChords.end())
+                        s.beatChords[b * 4 + beat] = it->second;
+            any = true;
+        }
+        return any;
+    }
+
     std::vector<Chord> chordsByBeat (const PartsPlan& plan, const ArrangementSection& s)
     {
         const auto bars = sectionChords (plan, s);

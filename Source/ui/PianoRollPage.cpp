@@ -753,6 +753,7 @@ namespace ss::ui
     {
         grid = std::make_unique<Grid> (*this);
         addAndMakeVisible (*grid);
+        addChildComponent (copyPanel);
 
         for (auto* b : { &drawBtn, &selectBtn, &eraseBtn, &ghostsBtn, &aloneBtn, &bandBtn }) b->setComponentID ("tab");
         drawBtn.setTooltip ("Click to add a note, drag a note to move it, drag its end to stretch it (double-click or right-click deletes)");
@@ -1496,6 +1497,8 @@ namespace ss::ui
                        hasOwnChords (a, section) && songSavants != barNow);
         }
         m.addItem (9002, "All of Song Savant's chords for the " + s.name, hasOwnChords (a, section));
+        m.addSeparator();
+        m.addItem (9004, "Copy these chords to...", sectionNamesInSong (a).size() > 1);
         m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withTargetScreenArea (screenArea),
                          [safe = juce::Component::SafePointer<PianoRollPage> (this), found, beat, screenArea] (int r)
         {
@@ -1507,12 +1510,45 @@ namespace ss::ui
                 safe->showChordMenu (beat, screenArea);
             }
             else if (r == 9002) safe->resetChords();
+            else if (r == 9004) safe->showCopyChords();
             else if (r == 9001 || r == 9003) safe->pickChordAt (beat, {});
             else if (r <= found.size()) safe->pickChordAt (beat, found[r - 1]);
         });
     }
 
     std::pair<int, int> PianoRollPage::visiblePitchesForTests() const   { return grid->visiblePitches(); }
+
+    void PianoRollPage::showCopyChords()
+    {
+        const auto& a = proc.song.arrangement;
+        if (section < 0 || section >= (int) a.sections.size()) return;
+        auto names = sectionNamesInSong (a);
+        names.removeString (a.sections[(size_t) section].name);
+        if (names.isEmpty()) return;
+        copyPanel.onDone = [this] (const juce::StringArray& picked) { copyChordsTo (picked); };
+        copyPanel.setSize (420, 10);
+        copyPanel.start ("COPY THE " + a.sections[(size_t) section].name.toUpperCase() + "'S CHORDS TO:", names);
+        copyPanel.setTopLeftPosition (juce::jlimit (8, juce::jmax (8, getWidth() - copyPanel.getWidth() - 8), grid->getX() + 120),
+                                      grid->getY() + 52);
+    }
+
+    void PianoRollPage::copyChordsTo (const juce::StringArray& names)
+    {
+        auto& a = proc.song.arrangement;
+        if (section < 0 || section >= (int) a.sections.size()) return;
+        for (auto& name : names)
+        {
+            int target = -1;
+            for (size_t i = 0; i < a.sections.size() && target < 0; ++i) if (a.sections[i].name == name) target = (int) i;
+            if (target < 0) continue;
+            const auto before = chordsByBeat (plan, a.sections[(size_t) target]);
+            if (! copySectionChords (a, plan, section, name)) continue;
+            const auto after = chordsByBeat (plan, a.sections[(size_t) target]);
+            proc.song.followChords (target, before, after, {}, 1.0);      // your notes there follow; Song Savant's do by themselves
+        }
+        status = "The " + a.sections[(size_t) section].name + "'s chords copied to: " + names.joinIntoString (", ");
+        chordsChanged();
+    }
 
     void PianoRollPage::setCue (double beat)
     {
