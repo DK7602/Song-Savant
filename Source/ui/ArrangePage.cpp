@@ -892,7 +892,14 @@ namespace ss::ui
         auto* pal = proc.song.currentPalette();
         hasPalette = pal != nullptr;
         parts = pal != nullptr ? arrangementParts (*pal, catalog.get()) : std::vector<ArrangementPart>();
-        if (hasPalette) proc.song.updateArrangement (parts);
+        if (hasPalette)
+        {
+            proc.song.updateArrangement (parts);
+            // the sections' chords: what your own chord parts play (each section name once)
+            juce::StringArray named;
+            for (size_t i = 0; i < proc.song.arrangement.sections.size(); ++i)
+                if (named.addIfNotAlreadyThere (proc.song.arrangement.sections[i].name)) proc.song.nameChordsFromParts ((int) i, parts);
+        }
         plan = proc.song.partsPlan();
         if (proc.song.arrangement.signature != undoFor)
         {

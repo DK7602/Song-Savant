@@ -1591,11 +1591,8 @@ namespace ss::ui
 
     void PianoRollPage::nameOwnChords()
     {
-        // a part of yours that plays chords: the strip says the chords it plays (where three or more notes start on a beat)
-        if (isDrums() || ! proc.song.isMine (section, role)) return;
-        const auto notes = editor.pattern().notes;
-        if (notes.empty() || ! playsChords (notes)) return;
-        nameChordsFrom (notes);
+        // your chord parts (this one, or the keys and pads under a melody): the strip says the chords they play
+        if (proc.song.nameChordsFromParts (section, parts)) chordsChanged();
     }
 
     void PianoRollPage::nameChordsFrom (const std::vector<PatternNote>& pasted)

@@ -686,6 +686,11 @@ Built in steps, each one a build the owner can try:
   opened or edited (`nameOwnChords` -> `nameChordsFrom`; a chord with the same root and notes keeps its spelling, so
   Bb never turns into A#). Both pages' play buttons show STOP while anything plays and stop it (the piano roll stops
   the song with `songStop`); the roll shows the song's playhead inside its section, and its top row moves the song.
+  1.15.4 (the owner: in the Lead "the timeline still doesn't match", and bar 7's C chords in Keys and Pad still
+  said Am9): `SongSession::nameChordsFromParts` names a section's chords from all your parts that play chords
+  (a chords part over a pad over the rest), whichever part is open, and ARRANGE runs it for each section name; and
+  `chordFromNotes` falls back to the closest chord (most notes in it, its root and 3rd there, fewer extra notes
+  than matching ones) when the notes aren't exactly a chord it knows.
 - **Copy these chords to...** *(1.14.0; the owner asked for "a quick way to copy / paste a set of chords like other DAWs
   ... if I build an 8-bar loop but want it throughout multiple parts of the song", then "yes" to ticking sections)*:
   the chord strip's menu (and a section's menu on ARRANGE: "Copy its chords to...") opens `PickSectionsPanel` (tick

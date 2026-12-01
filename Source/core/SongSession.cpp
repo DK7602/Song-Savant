@@ -173,6 +173,52 @@ namespace ss
         patterns.remove (role, arrangement.sections[(size_t) section].patternFor (role));
     }
 
+    bool SongSession::nameChordsFromParts (int section, const std::vector<ArrangementPart>& parts)
+    {
+        if (section < 0 || section >= (int) arrangement.sections.size()) return false;
+        const auto plan = partsPlan();
+        const bool flats = keyUsesFlats (plan.key);
+        // the least sure first, so a chords part has the last word
+        auto rank = [] (PartType t) { return t == PartType::chords ? 3 : t == PartType::pad ? 2 : 1; };
+        std::vector<const ArrangementPart*> order;
+        for (auto& p : parts) if (p.type != PartType::drums && p.type != PartType::none) order.push_back (&p);
+        std::stable_sort (order.begin(), order.end(), [&rank] (auto* a, auto* b) { return rank (a->type) < rank (b->type); });
+        auto same = [] (const Chord& a, const Chord& b)
+        {
+            auto x = a.pitchClasses(), y = b.pitchClasses();
+            std::sort (x.begin(), x.end());
+            std::sort (y.begin(), y.end());
+            return a.root % 12 == b.root % 12 && x == y;
+        };
+        bool changed = false;
+        for (auto* part : order)
+        {
+            if (! isMine (section, part->role)) continue;
+            const auto pattern = patternAt (section, *part, DrumNotes());
+            if (pattern.notes.empty() || ! playsChords (pattern.notes)) continue;
+            std::vector<std::pair<double, std::vector<int>>> groups;
+            for (auto& n : pattern.notes)
+            {
+                bool found = false;
+                for (auto& g : groups) if (std::abs (g.first - n.start) < 0.02) { g.second.push_back (n.note); found = true; break; }
+                if (! found) groups.push_back ({ n.start, { n.note } });
+            }
+            for (auto& [start, pitches] : groups)
+            {
+                const int beat = juce::roundToInt (start);
+                if (std::abs (start - beat) > 0.02) continue;
+                const auto byBeat = chordsByBeat (plan, arrangement.sections[(size_t) section]);
+                if (beat < 0 || beat >= (int) byBeat.size()) continue;
+                if (const auto c = chordFromNotes (pitches, flats); c.has_value() && ! same (*c, byBeat[(size_t) beat]))
+                {
+                    setBeatChord (arrangement, plan, section, beat, c->name);
+                    changed = true;
+                }
+            }
+        }
+        return changed;
+    }
+
     void SongSession::followChords (int section, const std::vector<Chord>& before, const std::vector<Chord>& after, const juce::String& except,
                                     double span)
     {

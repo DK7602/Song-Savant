@@ -59,6 +59,10 @@ namespace ss
         // notes there follow them, in every part's pattern those sections play (not the drums; not `except`, the part
         // open in the piano roll, which follows in its own editor). Song Savant's parts follow the chords by themselves.
         // (`span`: the beats each chord in the lists covers: 4, a bar each; 1, a beat each)
+        // The chord names follow your own chord parts: in the sections named like `section`, where a part of yours
+        // that plays chords (keys, pads: mostly three or more different notes at once) starts a chord on a beat, the
+        // strip says that chord (a chords part over a pad over the rest). The same chord keeps its spelling. True: changed.
+        bool nameChordsFromParts (int section, const std::vector<ArrangementPart>&);
         void followChords (int section, const std::vector<Chord>& before, const std::vector<Chord>& after, const juce::String& except,
                            double span = 4.0);
         // The section gets a pattern of its own (a copy of what it played): its name ("Chorus 3")

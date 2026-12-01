@@ -1997,8 +1997,9 @@ namespace
         {
             auto name = [] (std::vector<int> p) { const auto c = ss::chordFromNotes (p, false); return c.has_value() ? c->name : juce::String ("-"); };
             check (name ({ 48, 52, 55 }) == "C" && name ({ 52, 55, 60 }) == "C" && name ({ 55, 59, 62, 65 }) == "G7" && name ({ 57, 60, 64, 67, 71 }) == "Am9"
-                       && name ({ 53, 57, 60 }) == "F" && name ({ 60, 67 }) == "-" && name ({ 55, 59, 62 }) == "G",
-                   "the chord pasted notes make: C E G and E G C are C; G B D F is G7; A C E G B is Am9; two notes, none");
+                       && name ({ 53, 57, 60 }) == "F" && name ({ 60, 67 }) == "-" && name ({ 55, 59, 62 }) == "G"
+                       && name ({ 48, 52, 55, 77 }) == "C" && name ({ 48, 52, 55, 66, 74 }) == "Cadd9",
+                   "the chord notes make: C E G and E G C are C; G B D F is G7; A C E G B is Am9; C E G with a stray note or two: still C; two notes, none");
             ss::Pattern p2;
             p2.bars = 4;
             p2.notes = { { 0.0, 4.0, 55, 90 }, { 0.0, 4.0, 59, 90 }, { 0.0, 4.0, 62, 90 } };
@@ -3350,13 +3351,24 @@ namespace
                                 if (v.showPianoRoll ("Keys", sec))
                                 {
                                     auto& ke = roll.getEditor();
+                                    ss::setBeatChord (proc.song.arrangement, plan, sec, 24, "Am9");
                                     ke.replaceAll ({ { 0.0, 4.0, 60, 90 }, { 0.0, 4.0, 64, 90 }, { 0.0, 4.0, 67, 90 },
-                                                     { 4.0, 4.0, 55, 90 }, { 4.0, 4.0, 59, 90 }, { 4.0, 4.0, 62, 90 } });
+                                                     { 4.0, 4.0, 55, 90 }, { 4.0, 4.0, 59, 90 }, { 4.0, 4.0, 62, 90 },
+                                                     // the owner's bar 7: C3 E3 G3 twice (beats 1 and 3), one with a stray F5 out of view
+                                                     { 24.0, 2.0, 48, 90 }, { 24.0, 2.0, 52, 90 }, { 24.0, 2.0, 55, 90 }, { 24.0, 2.0, 77, 90 },
+                                                     { 26.0, 2.0, 48, 90 }, { 26.0, 2.0, 52, 90 }, { 26.0, 2.0, 55, 90 } });
                                     roll.edited();
                                     const auto named = ss::chordsByBeat (plan, proc.song.arrangement.sections[(size_t) sec]);
+                                    check (named.size() > 26 && named[24].name == "C" && named[26].name == "C",
+                                           "bar 7's C chords (one with a stray note): the strip says C there, not Am9 (" + (named.size() > 24 ? named[24].name : juce::String()) + ")");
                                     check (bassKept && named.size() > 8 && named[0].name == "C" && named[4].name == "G",
                                            "your Keys part plays C then G: the strip says C and G there (" + (named.size() > 4 ? named[0].name + " " + named[4].name : juce::String()) + ")");
+                                    // the chords changed elsewhere; opening the bass (a line, not chords): the strip goes back to what Keys plays
+                                    ss::setBeatChord (proc.song.arrangement, plan, sec, 0, "Am");
                                     v.showPianoRoll ("Bass", sec);
+                                    const auto under = ss::chordsByBeat (plan, proc.song.arrangement.sections[(size_t) sec]);
+                                    check (under.size() > 4 && under[0].name == "C",
+                                           "in another part (the bass), the strip still says what your Keys play (" + (under.empty() ? juce::String() : under[0].name) + ")");
                                 }
                             }
                             // the song playing from ARRANGE: the piano roll's button stops it

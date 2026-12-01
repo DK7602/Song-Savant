@@ -1041,7 +1041,8 @@ namespace ss
         std::optional<Chord> best;
         int bestScore = 1000;
         int rank = 0;
-        for (auto* suffix : { "", "m", "7", "maj7", "m7", "sus4", "sus2", "dim", "aug", "6", "m6", "9", "m9", "maj9", "add9", "m7b5", "dim7", "7sus4" })
+        static const char* suffixes[] = { "", "m", "7", "maj7", "m7", "sus4", "sus2", "dim", "aug", "6", "m6", "9", "m9", "maj9", "add9", "7sus4" };
+        for (auto* suffix : suffixes)
         {
             for (int root = 0; root < 12; ++root)
             {
@@ -1052,6 +1053,28 @@ namespace ss
                 if (cp != pcs) continue;
                 const int score = (root == bassPc ? 0 : 100) + rank;     // the bass as the root first, then the plainest name
                 if (score < bestScore) { bestScore = score; best = c; }
+            }
+            ++rank;
+        }
+        if (best.has_value()) return best;
+        // no exact chord (a note or two besides it): the chord the most notes belong to, with its root and 3rd there
+        double bestFit = -1.0e9;
+        rank = 0;
+        for (auto* suffix : suffixes)
+        {
+            for (int root = 0; root < 12; ++root)
+            {
+                auto c = chordFromName (pitchName (root, flats) + suffix);
+                if (! c.has_value()) continue;
+                const auto cp = c->pitchClasses();
+                int match = 0, missing = 0;
+                for (auto pc : cp) { if (std::find (pcs.begin(), pcs.end(), pc) != pcs.end()) ++match; else ++missing; }
+                const int extra = (int) pcs.size() - match;
+                const bool rootThere = std::find (pcs.begin(), pcs.end(), c->root % 12) != pcs.end();
+                const bool thirdThere = cp.size() >= 2 && std::find (pcs.begin(), pcs.end(), cp[1]) != pcs.end();
+                if (! rootThere || ! thirdThere || match < 3 || extra >= match) continue;
+                const double fit = match * 3.0 - missing * 2.0 - extra * 2.0 + (root == bassPc ? 1.0 : 0.0) - rank * 0.01;
+                if (fit > bestFit) { bestFit = fit; best = c; }
             }
             ++rank;
         }
