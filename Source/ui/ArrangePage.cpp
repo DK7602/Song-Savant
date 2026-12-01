@@ -202,6 +202,22 @@ namespace ss::ui
         if (p >= 0 && p < (int) parts->size()) part = p;
     }
 
+    juce::Rectangle<float> ArrangementGrid::soloArea (int part) const
+    {
+        const float y = headerH + rowH * (float) part;
+        return { labelW - 10.0f - 26.0f, y + (rowH - 20.0f) * 0.5f, 24.0f, 20.0f };
+    }
+
+    juce::Rectangle<float> ArrangementGrid::muteArea (int part) const   { return soloArea (part).translated (-28.0f, 0.0f); }
+
+    bool ArrangementGrid::partHeard (int part) const
+    {
+        if (parts == nullptr || part < 0 || part >= (int) parts->size()) return true;
+        const auto& role = (*parts)[(size_t) part].role;
+        if (soloedParts != nullptr && ! soloedParts->isEmpty()) return soloedParts->contains (role);
+        return mutedParts == nullptr || ! mutedParts->contains (role);
+    }
+
     void ArrangementGrid::mouseMove (const juce::MouseEvent& e)
     {
         int s, p;
@@ -217,7 +233,13 @@ namespace ss::ui
             hoverRuler = ruler;
             hoverAdd = add;
             setMouseCursor ((s >= 0 && (h || p >= 0)) || ruler || add ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
-            setTooltip (add ? "Add a section at the end of the song"
+            const int lp = parts != nullptr && e.position.x < labelW && e.position.y >= headerH ? (int) ((e.position.y - headerH) / rowH) : -1;
+            const bool onM = lp >= 0 && lp < (int) parts->size() && muteArea (lp).contains (e.position);
+            const bool onS = lp >= 0 && lp < (int) parts->size() && soloArea (lp).contains (e.position);
+            setTooltip (onM ? "M: mute this track while the song plays here (WHOLE SONG still has it)"
+                        : onS ? "S: hear only the soloed tracks (click more S's to add them)"
+                        : add ? "Add a section at the end of the song"
+                        : ruler && loopOn ? "Click or drag to move the playhead  |  drag the loop's gold ends to move them"
                         : ruler ? "Click or drag here to move the playhead"
                         : h && s >= 0 ? "Click: change this section (add or remove bars, add a section...)  |  drag it left or right to move it"
                         : p >= 0 && parts != nullptr && (*parts)[(size_t) p].type == PartType::drums
@@ -234,7 +256,25 @@ namespace ss::ui
         if (auto* page = findParentComponentOfClass<ArrangePage>()) page->grabKeyboardFocus();   // (Ctrl+Z / Ctrl+Y)
         menuShown = false;
         movingSection = moveGap = -1;
+        loopDrag = 0;
+        // a track's M or S
+        if (parts != nullptr && e.position.x < labelW && e.position.y >= headerH)
+        {
+            const int p = (int) ((e.position.y - headerH) / rowH);
+            if (p >= 0 && p < (int) parts->size())
+            {
+                if (muteArea (p).expanded (2.0f).contains (e.position)) { menuShown = true; if (onMute) onMute (p); return; }
+                if (soloArea (p).expanded (2.0f).contains (e.position)) { menuShown = true; if (onSolo) onSolo (p); return; }
+            }
+        }
         onRuler = e.position.y < rulerH && e.position.x >= labelW && ! columnX.empty();
+        // LOOP: grab its start or end on the ruler to move it
+        if (onRuler && loopOn)
+        {
+            if (std::abs (e.position.x - xAt (loopA)) < 8.0f) loopDrag = 1;
+            else if (std::abs (e.position.x - xAt (loopB)) < 8.0f) loopDrag = 2;
+            if (loopDrag != 0) return;
+        }
         if (onRuler && onSeek) onSeek (beatsAt (e.position.x));
         bool h;
         hitTestAt (e.position, pressSection, pressPart, h);
@@ -293,6 +333,16 @@ namespace ss::ui
     void ArrangementGrid::mouseDrag (const juce::MouseEvent& e)
     {
         if (menuShown) return;
+        if (onRuler && loopDrag != 0)
+        {
+            // an end of the loop, on a bar line (at least a bar long)
+            const double at = beatsAt (e.position.x);
+            if (loopDrag == 1) loopA = juce::jmin (at, loopB - 4.0);
+            else loopB = juce::jmax (at, loopA + 4.0);
+            loopA = juce::jmax (0.0, loopA);
+            repaint();
+            return;
+        }
         if (onRuler) { if (onSeek) onSeek (beatsAt (e.position.x)); return; }
         // a section's name dragged left or right: it moves (the gold line shows where it lands)
         if (pressHeader && ! e.mods.isPopupMenu())
@@ -319,6 +369,13 @@ namespace ss::ui
     void ArrangementGrid::mouseUp (const juce::MouseEvent& e)
     {
         if (menuShown) { menuShown = false; return; }
+        if (onRuler && loopDrag != 0)
+        {
+            loopDrag = 0;
+            onRuler = false;
+            if (onLoopChange) onLoopChange (loopA, loopB);
+            return;
+        }
         if (onRuler) { onRuler = false; return; }
         if (movingSection >= 0)
         {
@@ -455,11 +512,46 @@ namespace ss::ui
             }
         }
 
+        // LOOP: its region on the ruler, gold ends to drag
+        if (loopOn && loopB > loopA && ! columnX.empty())
+        {
+            const float a = xAt (loopA), b = xAt (loopB >= 0.0 ? loopB : 0.0);
+            const float right = columnX.back() + columnW.back();
+            const float xa = a >= 0.0f ? a : columnX.front(), xb = b >= 0.0f ? b : right;
+            g.setColour (pl.gold.withAlpha (0.28f));
+            g.fillRect (juce::Rectangle<float> (xa, 2.0f, xb - xa, rulerH - 4.0f));
+            g.setColour (pl.gold.withAlpha (0.07f));
+            g.fillRect (juce::Rectangle<float> (xa, rulerH, xb - xa, (float) getHeight() - rulerH));
+            g.setColour (pl.gold);
+            for (float x : { xa, xb })
+            {
+                g.fillRoundedRectangle (x - 3.0f, 1.0f, 6.0f, rulerH - 2.0f, 2.0f);
+                g.fillRect (x - 0.5f, rulerH, 1.0f, (float) getHeight() - rulerH);
+            }
+        }
+
         // the parts, down the left
         for (size_t p = 0; p < parts->size(); ++p)
         {
             const auto& part = (*parts)[p];
-            auto row = juce::Rectangle<float> (0.0f, headerH + rowH * (float) p, labelW - 10.0f, rowH);
+            {
+                // M and S
+                const bool m = mutedParts != nullptr && mutedParts->contains (part.role), so = soloedParts != nullptr && soloedParts->contains (part.role);
+                for (int k = 0; k < 2; ++k)
+                {
+                    const auto r = k == 0 ? muteArea ((int) p) : soloArea ((int) p);
+                    const bool on = k == 0 ? m : so;
+                    const auto lit = k == 0 ? pl.warn : pl.good;
+                    g.setColour (on ? lit : pl.panelHi.withAlpha (0.8f));
+                    g.fillRoundedRectangle (r, 5.0f);
+                    g.setColour (on ? lit.brighter (0.3f) : pl.dim);
+                    g.drawRoundedRectangle (r, 5.0f, 1.0f);
+                    g.setColour (on ? pl.goldText : pl.muted);
+                    g.setFont (sans (11.5f, true));
+                    g.drawText (k == 0 ? "M" : "S", r, juce::Justification::centred, false);
+                }
+            }
+            auto row = juce::Rectangle<float> (0.0f, headerH + rowH * (float) p, labelW - 10.0f - 60.0f, rowH);
             const auto colour = kindColour (kindForPart (part));
             g.setColour (colour);
             g.fillRoundedRectangle (row.removeFromLeft (4.0f).reduced (0.0f, 6.0f), 2.0f);
@@ -537,7 +629,7 @@ namespace ss::ui
                     continue;
                 }
                 const auto colour = kindColour (kindForPart (part));
-                g.setColour (colour.withAlpha (modeStrength (mode) * (over ? 1.0f : 0.85f)));
+                g.setColour (colour.withAlpha (modeStrength (mode) * (over ? 1.0f : 0.85f) * (partHeard ((int) p) ? 1.0f : 0.3f)));   // (muted: faint)
                 g.fillRoundedRectangle (cell, 6.0f);
                 if (mode == "build")          // a ramp: the build-up
                 {
@@ -593,6 +685,18 @@ namespace ss::ui
             metronomeBtn.setToggleState (proc.getMetronome(), juce::dontSendNotification);
         };
         addChildComponent (metronomeBtn);
+        loopBtn.setComponentID ("tab");
+        loopBtn.setTooltip ("LOOP: play round a stretch of the song: drag the gold ends on the bar ruler, or right-click a section: Loop this section");
+        loopBtn.onClick = [this] { setLooping (! proc.song.looping); };
+        addChildComponent (loopBtn);
+        grid.onMute = [this] (int part) { toggleMute (part); };
+        grid.onSolo = [this] (int part) { toggleSolo (part); };
+        grid.onLoopChange = [this] (double from, double to)
+        {
+            proc.song.loopFrom = from;
+            proc.song.loopTo = to;
+            showMix();
+        };
         shapeBox.onChange = [this] { setShape ((SongShape) juce::jlimit (0, 3, shapeBox.getSelectedId() - 1)); };
         addAndMakeVisible (shapeBox);
         resetBtn.setTooltip ("Put the map back the way it came for this song shape, undoing your changes to it");
@@ -817,6 +921,7 @@ namespace ss::ui
         for (auto* b : { &undoBtn, &redoBtn }) b->setVisible (hasPalette);
         metronomeBtn.setVisible (hasPalette);
         metronomeBtn.setToggleState (proc.getMetronome(), juce::dontSendNotification);
+        loopBtn.setVisible (hasPalette);
         if (hasPalette)         // what the transport plays: the same song as WHOLE SONG
             proc.updateSketch (SongSavantProcessor::SketchMode::song,
                                std::make_shared<const SketchSong> (sketchOfSong (plan, proc.song.arrangement, parts, &proc.song.patterns)));
@@ -827,6 +932,7 @@ namespace ss::ui
             wholeSong.setFile (writeWholeSong (), juce::String (bars) + " bars, " + juce::String (seconds / 60) + ":" + juce::String (seconds % 60).paddedLeft ('0', 2)
                                                   + " at " + juce::String (juce::roundToInt (plan.bpm)) + " BPM", "No song yet");
         }
+        showMix();
         resized();
         showTransport();
         repaint();
@@ -922,6 +1028,7 @@ namespace ss::ui
             m.addItem (5, "Type the number of bars...");
             m.addItem (1, "Copy this section (right after it)");
             m.addItem (6, "Copy its chords to...", sectionNamesInSong (proc.song.arrangement).size() > 1);
+            m.addItem (7, "Loop this section");
             m.addItem (2, "Move left", s > 0);
             m.addItem (3, "Move right", s + 1 < n);
             m.addSeparator();
@@ -948,6 +1055,7 @@ namespace ss::ui
             else if (r == 4)   safe->deleteSection (s);
             else if (r == 5)   safe->typeBars (s, safe->getLocalArea (nullptr, area));
             else if (r == 6)   safe->copyChords (s, safe->getLocalArea (nullptr, area));
+            else if (r == 7)   safe->loopSection (s);
         });
     }
 
@@ -999,6 +1107,78 @@ namespace ss::ui
         r = r.constrainedWithin (getLocalBounds().reduced (8));
         barsPrompt.setBounds (r);
         barsPrompt.start (sections[(size_t) section].name, sections[(size_t) section].bars);
+    }
+
+    void ArrangePage::toggleMute (int part)
+    {
+        if (part < 0 || part >= (int) parts.size()) return;
+        auto& m = proc.song.mutedParts;
+        const auto& role = parts[(size_t) part].role;
+        if (m.contains (role)) m.removeString (role); else m.add (role);
+        showMix();
+    }
+
+    void ArrangePage::toggleSolo (int part)
+    {
+        if (part < 0 || part >= (int) parts.size()) return;
+        auto& s = proc.song.soloedParts;
+        const auto& role = parts[(size_t) part].role;
+        if (s.contains (role)) s.removeString (role); else s.add (role);
+        showMix();
+    }
+
+    void ArrangePage::setLooping (bool on)
+    {
+        auto& song = proc.song;
+        const double length = proc.songLength();
+        if (on && (song.loopTo <= song.loopFrom || song.loopFrom >= length))
+        {
+            // round the section the playhead is in
+            const double at = proc.songPosition();
+            double start = 0.0;
+            for (auto& sec : song.arrangement.sections)
+            {
+                const double end = start + sec.bars * 4.0;
+                if (at < end - 1.0e-6) { song.loopFrom = start; song.loopTo = end; break; }
+                start = end;
+            }
+            if (song.loopTo <= song.loopFrom) { song.loopFrom = 0.0; song.loopTo = juce::jmax (4.0, length); }
+        }
+        song.looping = on;
+        showMix();
+    }
+
+    void ArrangePage::loopSection (int section)
+    {
+        const auto& secs = proc.song.arrangement.sections;
+        if (section < 0 || section >= (int) secs.size()) return;
+        double start = 0.0;
+        for (int i = 0; i < section; ++i) start += secs[(size_t) i].bars * 4.0;
+        proc.song.loopFrom = start;
+        proc.song.loopTo = start + secs[(size_t) section].bars * 4.0;
+        proc.song.looping = true;
+        if (proc.songPosition() < proc.song.loopFrom || proc.songPosition() >= proc.song.loopTo) proc.songMoveTo (proc.song.loopFrom);
+        showMix();
+    }
+
+    void ArrangePage::showMix()
+    {
+        // (a track that isn't in this palette any more is forgotten)
+        auto keepOnly = [this] (juce::StringArray& roles)
+        {
+            for (int i = roles.size(); --i >= 0;)
+            {
+                bool found = false;
+                for (auto& p : parts) found = found || p.role == roles[i];
+                if (! found && ! parts.empty()) roles.remove (i);
+            }
+        };
+        keepOnly (proc.song.mutedParts);
+        keepOnly (proc.song.soloedParts);
+        grid.setMix (&proc.song.mutedParts, &proc.song.soloedParts);
+        grid.setLoop (proc.song.looping, proc.song.loopFrom, proc.song.loopTo);
+        loopBtn.setToggleState (proc.song.looping, juce::dontSendNotification);
+        proc.songMixChanged();
     }
 
     void ArrangePage::copyChords (int section, juce::Rectangle<int> near)
@@ -1265,6 +1445,8 @@ namespace ss::ui
             undoBtn.setBounds (row.removeFromRight (84.0f).withSizeKeepingCentre (84.0f, 36.0f).toNearestInt());
             row.removeFromRight (12.0f);
             metronomeBtn.setBounds (row.removeFromRight (120.0f).withSizeKeepingCentre (120.0f, 34.0f).toNearestInt());
+            row.removeFromRight (8.0f);
+            loopBtn.setBounds (row.removeFromRight (80.0f).withSizeKeepingCentre (80.0f, 34.0f).toNearestInt());
             row.removeFromRight (12.0f);
             row.removeFromLeft (10.0f);
             const float infoW = juce::jmin (380.0f, row.getWidth());

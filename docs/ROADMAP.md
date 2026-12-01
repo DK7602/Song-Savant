@@ -667,6 +667,17 @@ Built in steps, each one a build the owner can try:
     beat rename the strip there (`chordFromNotes`: exact pitch classes, the bass as the root first, then the
     plainest name; `setBeatChord`, without moving any notes).
   - Every key on the keyboard has its name (C's and the key note bold).
+- **M / S on each track and LOOP on ARRANGE** *(1.15.0; the owner: "in each track can we add a solo and mute button",
+  and "a loop option that allows me to move markers on the timeline and loop a section for playback")*: M and S sit
+  at the right of each part's name (`ArrangementGrid::muteArea / soloArea`, `onMute / onSolo`); the roles are in
+  `SongSession::mutedParts / soloedParts` (saved), and the processor turns them into the player's bit masks for the
+  whole song only (`SketchPlayer::setMix`: any S plays only the S's, else everything not M; a change while playing
+  fades the parts out and chases the ones coming back). Playback only: the drags still have every part. LOOP
+  (`SongSession::looping / loopFrom / loopTo`, saved): a gold band on the bar ruler with ends dragged to bar lines
+  (`onLoopChange`), "Loop this section" in a section's menu, first switched on: the section under the playhead.
+  `SketchPlayer::setLoop`: the block that reaches the loop's end is split and the rest starts again at its start
+  (`process` -> `processPart`), so it goes round on time; it loops only when playing from inside it, and PLAY
+  outside it starts at its start (`songPlay`). Not while following the DAW's transport.
 - **Copy these chords to...** *(1.14.0; the owner asked for "a quick way to copy / paste a set of chords like other DAWs
   ... if I build an 8-bar loop but want it throughout multiple parts of the song", then "yes" to ticking sections)*:
   the chord strip's menu (and a section's menu on ARRANGE: "Copy its chords to...") opens `PickSectionsPanel` (tick

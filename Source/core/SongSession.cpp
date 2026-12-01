@@ -235,6 +235,9 @@ namespace ss
         x->setAttribute ("songShape", (int) songShape);
         if (savedAs.isNotEmpty()) x->setAttribute ("savedAs", savedAs);
         if (! coachDismissed.isEmpty()) x->setAttribute ("coachDismissed", coachDismissed.joinIntoString ("|"));
+        if (! mutedParts.isEmpty()) x->setAttribute ("muted", mutedParts.joinIntoString ("|"));
+        if (! soloedParts.isEmpty()) x->setAttribute ("soloed", soloedParts.joinIntoString ("|"));
+        if (loopTo > loopFrom) x->setAttribute ("loop", juce::String (loopFrom) + " " + juce::String (loopTo) + (looping ? " on" : ""));
         if (! arrangement.empty()) x->addChildElement (arrangement.toXml().release());
         if (! patterns.empty()) x->addChildElement (patterns.toXml().release());
         if (! arrangementAside.empty())
@@ -292,6 +295,16 @@ namespace ss
         savedAs = x.getStringAttribute ("savedAs");
         coachDismissed = juce::StringArray::fromTokens (x.getStringAttribute ("coachDismissed"), "|", "");
         coachDismissed.removeEmptyStrings();
+        mutedParts = juce::StringArray::fromTokens (x.getStringAttribute ("muted"), "|", "");
+        mutedParts.removeEmptyStrings();
+        soloedParts = juce::StringArray::fromTokens (x.getStringAttribute ("soloed"), "|", "");
+        soloedParts.removeEmptyStrings();
+        {
+            const auto loop = juce::StringArray::fromTokens (x.getStringAttribute ("loop"), " ", "");
+            loopFrom = loop.size() >= 2 ? juce::jmax (0.0, loop[0].getDoubleValue()) : 0.0;
+            loopTo = loop.size() >= 2 ? loop[1].getDoubleValue() : 0.0;
+            looping = loop.size() >= 3 && loop[2] == "on" && loopTo > loopFrom;
+        }
         arrangement = {};
         if (auto* ax = x.getChildByName ("Arrangement")) arrangement = Arrangement::fromXml (*ax);
         arrangementAside = {};

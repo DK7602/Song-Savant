@@ -71,6 +71,10 @@ namespace ss
 
         juce::String savedAs;                         // the saved song (FAVORITES) this one was saved as or opened from
         juce::StringArray coachDismissed;             // COACH MY SONG's tips you said you meant (I MEANT THAT), by id
+        // ARRANGE's playback: each track's M (muted) and S (soloed), by part role, and LOOP (from / to, in beats)
+        juce::StringArray mutedParts, soloedParts;
+        bool looping = false;
+        double loopFrom = 0.0, loopTo = 0.0;
 
         SongBrief makeBrief() const;                  // the description, with the form's choices on top
         void find (const Catalog&);                   // fresh palettes for the form

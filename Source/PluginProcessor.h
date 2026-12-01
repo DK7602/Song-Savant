@@ -62,6 +62,7 @@ public:
     void songPause();
     void songMoveTo (double beats);
     void songStep (int direction);                      // rewind (-1) / fast forward (+1): to the bar line before / after
+    void songMixChanged()                               { applySolo(); }   // ARRANGE's M / S or LOOP changed (song.mutedParts...)
     double songPosition() const;                        // the playhead, in beats from the start (playing or not)
     double songLength() const                           { return songSketch != nullptr ? songSketch->lengthBeats : 0.0; }
     bool songFollowsDaw() const                         { return isSketchPlaying (SketchMode::song) && sketch.isFollowingHost(); }

@@ -36,6 +36,14 @@ namespace ss::ui
         std::function<void (int section, juce::Rectangle<int> screenArea)> onSection;
         std::function<void (int section, int gap)> onMoveSection;  // a section's name dragged to another place (gap 0..n)
         std::function<void (double beats)> onSeek;                 // the ruler was clicked (or dragged)
+        // M and S on each track; LOOP's region on the ruler (its ends dragged)
+        void setMix (const juce::StringArray* muted, const juce::StringArray* soloed)   { mutedParts = muted; soloedParts = soloed; repaint(); }
+        void setLoop (bool on, double from, double to)            { loopOn = on; loopA = from; loopB = to; repaint(); }
+        std::function<void (int part)> onMute, onSolo;
+        std::function<void (double from, double to)> onLoopChange;
+        juce::Rectangle<float> muteArea (int part) const;
+        juce::Rectangle<float> soloArea (int part) const;
+        bool partHeard (int part) const;                           // not muted, and soloed when any part is
         std::function<void (int section, int part)> onEditCell;    // a box double-clicked: the piano roll
         std::function<void (int section, int part)> onDragCell;    // a box dragged out: that part in that section, as MIDI
         std::function<void (int part)> onDragPart;                 // a part's name dragged out: the whole part
@@ -81,6 +89,11 @@ namespace ss::ui
         int hoverSection = -1, hoverPart = -1;
         bool hoverHeader = false, hoverRuler = false, hoverAdd = false;
         int highlighted = -1, highlights = 0;
+        const juce::StringArray* mutedParts = nullptr;
+        const juce::StringArray* soloedParts = nullptr;
+        bool loopOn = false;
+        double loopA = 0.0, loopB = 0.0;
+        int loopDrag = 0;                                          // 1: its start, 2: its end
     };
 
     // "How many bars?": a section's length typed in (its menu's "Type the number of bars..."). Enter keeps it, Escape
@@ -130,6 +143,10 @@ namespace ss::ui
         void deleteSection (int section);
         void typeBars (int section, juce::Rectangle<int> near);   // "Type the number of bars...": the box opens near there
         BarsPrompt& getBarsPrompt()                          { return barsPrompt; }
+        void toggleMute (int part);                          // a track's M
+        void toggleSolo (int part);                          // a track's S
+        void setLooping (bool on);                           // LOOP (off -> on: round the section the playhead's in, unless set)
+        void loopSection (int section);                      // a section's menu: "Loop this section"
         void copyChords (int section, juce::Rectangle<int> near);   // "Copy its chords to...": tick the sections that get them
         void copyChordsTo (int section, const juce::StringArray& names);   // (one step for UNDO; your notes there follow)
         PickSectionsPanel& getCopyChordsPanel()              { return copyPanel; }
@@ -160,7 +177,9 @@ namespace ss::ui
                    blankBtn { "BLANK MAP", PillButton::Style::outline },
                    undoBtn { "UNDO", PillButton::Style::outline },
                    redoBtn { "REDO", PillButton::Style::outline },
-                   metronomeBtn { "METRONOME", PillButton::Style::subtle };
+                   metronomeBtn { "METRONOME", PillButton::Style::subtle },
+                   loopBtn { "LOOP", PillButton::Style::subtle };
+        void showMix();                                      // M / S / LOOP onto the map and into the player
         using Icon = TransportButton::Icon;
         TransportButton toStartBtn { Icon::toStart }, rewindBtn { Icon::rewind }, playBtn { Icon::play },
                         pauseBtn { Icon::pause }, forwardBtn { Icon::forward }, toEndBtn { Icon::toEnd };

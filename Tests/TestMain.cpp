@@ -1545,6 +1545,50 @@ namespace
         check (! song.loop && song.lengthBeats >= 32.0 && song.parts.size() == 5 && ! song.notes.empty(), "the whole song (ARRANGE): "
                + juce::String (song.lengthBeats / 4.0, 0) + " bars, played once");
 
+        {
+            // ARRANGE's M / S and LOOP: a long held bass note (part 0) and a pad (part 1)
+            ss::SketchSong two;
+            two.bpm = 120.0;
+            two.lengthBeats = 32.0;
+            two.parts.push_back ({ "Bass", ss::PartType::bass, ss::Kind::bass, "Bass" });
+            two.parts.push_back ({ "Pad", ss::PartType::pad, ss::Kind::pad, "Pad" });
+            for (int b = 0; b < 8; ++b)
+            {
+                two.notes.push_back ({ b * 4.0, 4.0, 45, 100, 0 });
+                two.notes.push_back ({ b * 4.0, 4.0, 69, 100, 1 });
+            }
+            auto level = [&buf, &app, sr] (ss::SketchPlayer& q, double seconds)
+            {
+                float peak = 0.0f;
+                for (int i = 0; i < (int) (sr * seconds / 512.0); ++i) { q.process (buf, app); peak = juce::jmax (peak, buf.getMagnitude (0, 512)); }
+                return peak;
+            };
+            ss::SketchPlayer q;
+            q.prepare (sr);
+            q.setSong (std::make_shared<const ss::SketchSong> (two));
+            q.setMix (3, 0);                                      // both muted
+            q.play();
+            const float allMuted = level (q, 0.6);
+            q.setMix (1, 0);                                      // the pad comes back in
+            const float padBack = level (q, 0.6);
+            q.setMix (1, 1);                                      // the bass soloed (and muted: solo wins)
+            const float soloed = level (q, 0.6);
+            q.stop();
+            check (allMuted < 1.0e-4f && padBack > 0.01f && soloed > 0.01f, "M silences a track (and it comes back in where it is); S plays only the soloed ones");
+            // LOOP from beat 4 to beat 8: playing from beat 5, after two seconds (4 beats) it's still between 4 and 8
+            q.setMix (0, 0);
+            q.setLoop (4.0, 8.0);
+            q.play (5.0);
+            level (q, 2.0);
+            const double at = q.getPosition();
+            q.setLoop (-1.0, -1.0);
+            level (q, 2.0);
+            const double free = q.getPosition();
+            q.stop();
+            check (at >= 4.0 && at < 8.0 && free > 8.0, "LOOP: round and round from beat 4 to beat 8 (" + juce::String (at, 2) + "); off, it plays on ("
+                   + juce::String (free, 2) + ")");
+        }
+
         // SS_SKETCH_WAV=<file>: what PLAY sounds like, 8 bars of a few styles, to listen to
         if (const auto wav = juce::SystemStats::getEnvironmentVariable ("SS_SKETCH_WAV", {}); wav.isNotEmpty())
         {
@@ -3558,6 +3602,31 @@ namespace
                         ar.typeBars (1, ar.getLocalArea (&ar.getGrid(), juce::Rectangle<int> ((int) ar.getGrid().sectionX (1), 0, 180, 56)));
                         prompt.box.setText ("16", false);
                     }
+                    if (name == "arrange-mix")
+                    {
+                        // M and S on the tracks; LOOP (a section's, by its menu); all kept with the song
+                        auto& ar = e->getView().getArrange();
+                        ar.refresh();
+                        ar.toggleMute (1);
+                        ar.toggleSolo (2);
+                        ar.toggleSolo (3);
+                        const bool mixed = proc.song.mutedParts.size() == 1 && proc.song.soloedParts.size() == 2
+                                           && ! ar.getGrid().partHeard (1) && ar.getGrid().partHeard (2) && ! ar.getGrid().partHeard (0);
+                        ar.toggleSolo (3);
+                        ar.loopSection (2);
+                        double start = 0.0;
+                        for (int i = 0; i < 2; ++i) start += proc.song.arrangement.sections[(size_t) i].bars * 4.0;
+                        const bool looped = proc.song.looping && std::abs (proc.song.loopFrom - start) < 1e-6
+                                            && std::abs (proc.song.loopTo - start - proc.song.arrangement.sections[2].bars * 4.0) < 1e-6;
+                        proc.songPlay();
+                        const bool fromLoop = proc.songPosition() >= start - 1e-6;
+                        proc.songStop();
+                        ss::SongSession back;
+                        back.fromXml (*proc.song.toXml());
+                        check (mixed && looped && fromLoop && back.mutedParts == proc.song.mutedParts && back.soloedParts == proc.song.soloedParts
+                                   && back.looping && std::abs (back.loopTo - proc.song.loopTo) < 1e-6,
+                               "ARRANGE: M mutes a track, S solos (others faint); Loop this section loops it and PLAY starts there; all saved with the song");
+                    }
                     if (name == "arrange-copy-chords")
                     {
                         // (the picture: Copy its chords to..., open on the first hook, one section ticked)
@@ -3853,6 +3922,7 @@ namespace
         shoot ("arrange-bars", false, 1240, 820, 5, {}, "trap 142 BPM in A minor");
         shoot ("arrange-blank-map", false, 1240, 820, 5, {}, "trap 142 BPM in A minor");
         shoot ("arrange-copy-chords", false, 1240, 820, 5, {}, "trap 142 BPM in A minor");
+        shoot ("arrange-mix", false, 1240, 820, 5, {}, "trap 142 BPM in A minor");
         shoot ("favorites", false, 1240, 820, 6, {}, "dark moody trap, 142 BPM in A minor");
         shoot ("song-drum-map", false, 1240, 820, 0, {}, "warm modern country, 96 BPM in G major");
         shoot ("favorites-small", false, 1060, 780, 6, {}, "warm modern country, 96 BPM in G major");

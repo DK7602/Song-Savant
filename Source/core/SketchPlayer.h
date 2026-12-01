@@ -60,6 +60,10 @@ namespace ss
         void stop();
         // One part on its own (an index into SketchSong::parts), or every part (-1). Changes as it plays, in time.
         void setSolo (int part)               { solo = part; }
+        // ARRANGE's M and S on each track (bits by part index): muted parts are silent; any soloed: only those play
+        void setMix (juce::uint64 mutedParts, juce::uint64 soloedParts)   { muteMask = mutedParts; soloMask = soloedParts; }
+        // LOOP on ARRANGE: playing from inside [from, to) beats, it goes round from `from` at `to` (from < 0: off)
+        void setLoop (double from, double to) { loopFrom = from; loopTo = to; }
         int getSolo() const                   { return solo.load(); }
         bool isPlaying() const                { return armed.load(); }
         bool isFollowingHost() const          { return followingHost.load(); }   // the DAW is playing: it decides where
@@ -101,8 +105,16 @@ namespace ss
         void release (Voice&);
         void releaseAll();
         void schedule (const SketchSong&, double from, double to, double samplesPerBeat, int blockLength);
-        void chase (const SketchSong&, double at, double samplesPerBeat, int except);   // the notes already held at `at`
-        bool heard (int part) const           { const int s = solo.load(); return s < 0 || s == part; }
+        void chase (const SketchSong&, double at, double samplesPerBeat, int except, juce::uint64 only = ~(juce::uint64) 0);   // the notes already held at `at`
+        bool heard (int part) const
+        {
+            const int s = solo.load();
+            if (s >= 0 && s != part) return false;
+            if (part < 0 || part >= 64) return true;
+            const auto bit = (juce::uint64) 1 << part, so = soloMask.load();
+            return so != 0 ? (so & bit) != 0 : (muteMask.load() & bit) == 0;
+        }
+        void processPart (juce::AudioBuffer<float>&, const Host&);
 
         double sampleRate = 44100.0;
         std::array<Voice, 64> voices;
@@ -110,6 +122,9 @@ namespace ss
         std::atomic<double> position { -1.0 }, startAt { 0.0 }, loopLength { 0.0 }, samplesPerBeat { 22050.0 };
         bool sustainDown = false;
         std::atomic<int> solo { -1 };
+        std::atomic<juce::uint64> muteMask { 0 }, soloMask { 0 };
+        juce::uint64 lastMute = 0, lastSoloMask = 0;
+        std::atomic<double> loopFrom { -1.0 }, loopTo { -1.0 };
         int lastSolo = -1;
         bool ownRunning = false, wasFollowing = false, wasSounding = false;
         double ownPos = 0.0, expectedPos = -1.0;

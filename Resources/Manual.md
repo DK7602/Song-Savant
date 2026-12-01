@@ -192,6 +192,8 @@ You can hear your song's parts in Song Savant before dragging anything into your
 - **Where you are:** the box next to the buttons shows the bar ("Bar 17 of 72"), the section you're in, and the time, with the song's length.
 - At the end of the song it stops by itself and the playhead goes back to where you started.
 - In a small window the map scrolls sideways. While it plays it follows the playhead.
+- **M and S on each track** (next to its name): **M** mutes that track while the song plays here (orange); **S** solos it (green): only the soloed tracks play, and you can solo several. A muted or left-out track's boxes go faint. They change while it plays, and they're saved with the song. WHOLE SONG and the drags into your DAW still have every part.
+- **LOOP** (next to METRONOME) plays a stretch of the song round and round. The loop shows on the bar ruler between two gold ends: **drag an end** to move it (to a bar line). Switched on for the first time, it loops the section the playhead is in; **right-click a section > Loop this section** loops that one. PLAY starts at the loop's start when the playhead is outside it. LOOP off plays straight through again. It's saved with the song.
 
 Song Savant plays them with **simple built-in sketch sounds**: synthesised drums, a bass, keys or a guitar strum, a pad and a lead. They're there to hear the idea (the groove, the chords, the hook, how the song builds), not your real sounds. For the real thing, load the sounds on the cards in your DAW and drag the parts in.
 
@@ -681,6 +683,8 @@ In Cubase (or any VST3 DAW), add Song Savant on an instrument track: it's in the
 | Put a chord (or one note) on any beat | The piano roll: click that beat along the top, pick Put in a chord or Put in one note, then the chord |
 | Set a section to an exact length | ARRANGE: right-click it, then Type the number of bars... |
 | Build a map from scratch | ARRANGE: BLANK MAP |
+| Mute or solo a track | ARRANGE: M or S next to its name |
+| Loop part of the song | ARRANGE: LOOP, then drag the gold ends on the bar ruler (or right-click a section: Loop this section) |
 | Use one section's chords in others | The piano roll: click the chords along the top, Copy these chords to... (or ARRANGE: right-click the section, Copy its chords to...) |
 | A sound that isn't in your library | SONG: NOT IN MY LIBRARY? (or LIBRARY: NOT IN MY LIBRARY) |
 | The same change in every chorus | Edit the Chorus pattern once (MAKE ONE DIFFERENT for one that isn't) |

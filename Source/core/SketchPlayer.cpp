@@ -245,7 +245,7 @@ namespace ss
             run (juce::jmax (0.0, from), juce::jmin (to, s.lengthBeats), from);
     }
 
-    void SketchPlayer::chase (const SketchSong& s, double at, double samplesPerBeat, int except)
+    void SketchPlayer::chase (const SketchSong& s, double at, double samplesPerBeat, int except, juce::uint64 only)
     {
         if (s.notes.empty() || s.lengthBeats <= 0.0) return;
         if (s.loop) at = std::fmod (juce::jmax (0.0, at), s.lengthBeats);
@@ -255,6 +255,7 @@ namespace ss
         for (; it != s.notes.end() && it->start < at; ++it)
         {
             if (it->part == except || ! heard (it->part)) continue;
+            if (it->part >= 0 && it->part < 64 && (only & ((juce::uint64) 1 << it->part)) == 0) continue;
             if (s.parts[(size_t) juce::jlimit (0, (int) s.parts.size() - 1, it->part)].type == PartType::drums) continue;
             const double left = it->start + it->length - at;
             if (left > 0.05) startVoice (*it, s, left * samplesPerBeat, 0);
@@ -262,6 +263,32 @@ namespace ss
     }
 
     void SketchPlayer::process (juce::AudioBuffer<float>& buffer, const Host& host)
+    {
+        // LOOP: reaching the loop's end inside this block, the rest of the block goes on from its start
+        const double from = loopFrom.load(), to = loopTo.load();
+        const int n = buffer.getNumSamples();
+        if (from >= 0.0 && to > from + 1.0e-6 && armed.load() && ownRunning && ! restart.load() && ! (host.known && host.playing)
+            && ownPos >= from - 1.0e-9 && ownPos < to)
+        {
+            const int k = (int) std::ceil ((to - ownPos) * samplesPerBeat.load() - 1.0e-6);
+            if (k < n)
+            {
+                if (k > 0)
+                {
+                    juce::AudioBuffer<float> first (buffer.getArrayOfWritePointers(), buffer.getNumChannels(), 0, k);
+                    processPart (first, host);
+                }
+                startAt = from;                         // round the loop
+                restart = true;
+                juce::AudioBuffer<float> rest (buffer.getArrayOfWritePointers(), buffer.getNumChannels(), juce::jmax (0, k), n - juce::jmax (0, k));
+                processPart (rest, host);
+                return;
+            }
+        }
+        processPart (buffer, host);
+    }
+
+    void SketchPlayer::processPart (juce::AudioBuffer<float>& buffer, const Host& host)
     {
         buffer.clear();
         const int n = buffer.getNumSamples();
@@ -290,6 +317,23 @@ namespace ss
         if (soloChanged && so >= 0)
             for (auto& v : voices)
                 if (v.active && ! v.live && v.part >= 0 && v.part != so) release (v);
+        // M and S: parts muted (or not soloed) fade out; the ones coming back in pick up what they hold
+        juce::uint64 nowHeard = 0, wasHeard = 0;
+        const auto mm = muteMask.load(), sm = soloMask.load();
+        const bool mixChanged = mm != lastMute || sm != lastSoloMask;
+        if (mixChanged)
+        {
+            for (int i = 0; i < 64; ++i)
+            {
+                const auto bit = (juce::uint64) 1 << i;
+                if (heard (i)) nowHeard |= bit;
+                if (lastSoloMask != 0 ? (lastSoloMask & bit) != 0 : (lastMute & bit) == 0) wasHeard |= bit;
+            }
+            for (auto& v : voices)
+                if (v.active && ! v.live && v.part >= 0 && ! heard (v.part)) release (v);
+            lastMute = mm;
+            lastSoloMask = sm;
+        }
 
         bool sounding = false, following = false;
         if (armed.load() && s != nullptr)
@@ -309,6 +353,7 @@ namespace ss
                 if (expectedPos < 0.0) jumped = true;                 // starting: from the playhead, or the DAW started
                 if (jumped) chase (*s, pos, samplesPerBeat, -1);
                 else if (soloChanged && lastSolo >= 0) chase (*s, pos, samplesPerBeat, lastSolo);
+                if (! jumped && mixChanged && (nowHeard & ~wasHeard) != 0) chase (*s, pos, samplesPerBeat, -1, nowHeard & ~wasHeard);
                 const double end = pos + (double) n / samplesPerBeat;
                 schedule (*s, pos, end, samplesPerBeat, n);
                 if (metronome.load())
