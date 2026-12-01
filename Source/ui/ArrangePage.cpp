@@ -537,11 +537,13 @@ namespace ss::ui
             {
                 // M and S
                 const bool m = mutedParts != nullptr && mutedParts->contains (part.role), so = soloedParts != nullptr && soloedParts->contains (part.role);
+                // (another track soloed: this one's M lights too, softer: it's silent because of the solo)
+                const bool bySolo = ! m && ! so && soloedParts != nullptr && ! soloedParts->isEmpty();
                 for (int k = 0; k < 2; ++k)
                 {
                     const auto r = k == 0 ? muteArea ((int) p) : soloArea ((int) p);
-                    const bool on = k == 0 ? m : so;
-                    const auto lit = k == 0 ? pl.warn : pl.good;
+                    const bool on = k == 0 ? (m || bySolo) : so;
+                    const auto lit = k == 0 ? (bySolo ? pl.warn.withMultipliedSaturation (0.7f).withAlpha (0.6f) : pl.warn) : pl.good;
                     g.setColour (on ? lit : pl.panelHi.withAlpha (0.8f));
                     g.fillRoundedRectangle (r, 5.0f);
                     g.setColour (on ? lit.brighter (0.3f) : pl.dim);

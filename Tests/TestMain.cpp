@@ -3627,6 +3627,15 @@ namespace
                                    && back.looping && std::abs (back.loopTo - proc.song.loopTo) < 1e-6,
                                "ARRANGE: M mutes a track, S solos (others faint); Loop this section loops it and PLAY starts there; all saved with the song");
                     }
+                    if (name == "arrange-solo")
+                    {
+                        // (the picture: two tracks soloed, the others' M lit softer)
+                        auto& ar = e->getView().getArrange();
+                        ar.refresh();
+                        ar.toggleSolo (2);
+                        ar.toggleSolo (4);
+                        check (! ar.getGrid().partHeard (0) && ar.getGrid().partHeard (2) && ar.getGrid().partHeard (4), "S on two tracks: the rest are silent");
+                    }
                     if (name == "arrange-copy-chords")
                     {
                         // (the picture: Copy its chords to..., open on the first hook, one section ticked)
@@ -3923,6 +3932,7 @@ namespace
         shoot ("arrange-blank-map", false, 1240, 820, 5, {}, "trap 142 BPM in A minor");
         shoot ("arrange-copy-chords", false, 1240, 820, 5, {}, "trap 142 BPM in A minor");
         shoot ("arrange-mix", false, 1240, 820, 5, {}, "trap 142 BPM in A minor");
+        shoot ("arrange-solo", false, 1240, 820, 5, {}, "trap 142 BPM in A minor");
         shoot ("favorites", false, 1240, 820, 6, {}, "dark moody trap, 142 BPM in A minor");
         shoot ("song-drum-map", false, 1240, 820, 0, {}, "warm modern country, 96 BPM in G major");
         shoot ("favorites-small", false, 1060, 780, 6, {}, "warm modern country, 96 BPM in G major");
