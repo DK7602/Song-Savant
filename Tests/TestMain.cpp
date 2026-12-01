@@ -2853,6 +2853,27 @@ namespace
             check (proc.nextKeyEvent (e) && e.note == 64 && std::abs (e.beat - expected) < 0.01,
                    "a note played while it loops knows its beat (" + juce::String (e.beat, 3) + ", expected " + juce::String (expected, 3) + ")");
             proc.stopSketch();
+            {
+                // ARRANGE's M and S carry into the piano roll WITH THE BAND; ALONE plays just its part
+                proc.song.mutedParts = { "Keys" };
+                proc.playSection (0.0);
+                const bool mutedHere = proc.sketch.getMutedParts() == 1;
+                proc.stopSketch();
+                proc.song.mutedParts.clear();
+                proc.song.soloedParts = { "Keys" };
+                proc.playSection (0.0);
+                const bool soloHere = proc.sketch.getSoloedParts() == 1;
+                proc.stopSketch();
+                proc.setSectionSolo ("Keys");
+                proc.song.mutedParts = { "Keys" };
+                proc.playSection (0.0);
+                const bool alone = proc.sketch.getMutedParts() == 0 && proc.sketch.getSoloedParts() == 0;
+                proc.stopSketch();
+                proc.setSectionSolo ({});
+                proc.song.mutedParts.clear();
+                proc.song.soloedParts.clear();
+                check (mutedHere && soloHere && alone, "the piano roll WITH THE BAND keeps ARRANGE's M and S; ALONE plays its part anyway");
+            }
             midi.clear();
             midi.addEvent (juce::MidiMessage::allNotesOff (1), 0);
             proc.processBlock (buf, midi);

@@ -218,12 +218,15 @@ void SongSavantProcessor::applySolo()
     if (sketchMode == SketchMode::section && sectionSolo.isNotEmpty())
         i = partIndex (sectionSketch.get(), sectionSolo);
     sketch.setSolo (i);
-    // the whole song: ARRANGE's M and S on each track, and its LOOP
+    // ARRANGE's M and S on each track: the whole song, and the piano roll WITH THE BAND (ALONE plays just its part);
+    // then the whole song's LOOP
     juce::uint64 muted = 0, soloed = 0;
-    if (sketchMode == SketchMode::song)
+    const ss::SketchSong* mixed = sketchMode == SketchMode::song ? songSketch.get()
+                                : sketchMode == SketchMode::section && sectionSolo.isEmpty() ? sectionSketch.get() : nullptr;
+    if (mixed != nullptr)
     {
-        for (auto& r : song.mutedParts) if (const int p = partIndex (songSketch.get(), r); p >= 0 && p < 64) muted |= (juce::uint64) 1 << p;
-        for (auto& r : song.soloedParts) if (const int p = partIndex (songSketch.get(), r); p >= 0 && p < 64) soloed |= (juce::uint64) 1 << p;
+        for (auto& r : song.mutedParts) if (const int p = partIndex (mixed, r); p >= 0 && p < 64) muted |= (juce::uint64) 1 << p;
+        for (auto& r : song.soloedParts) if (const int p = partIndex (mixed, r); p >= 0 && p < 64) soloed |= (juce::uint64) 1 << p;
     }
     sketch.setMix (muted, soloed);
     if (sketchMode == SketchMode::song && song.looping && song.loopTo > song.loopFrom) sketch.setLoop (song.loopFrom, song.loopTo);

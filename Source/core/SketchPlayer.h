@@ -62,6 +62,8 @@ namespace ss
         void setSolo (int part)               { solo = part; }
         // ARRANGE's M and S on each track (bits by part index): muted parts are silent; any soloed: only those play
         void setMix (juce::uint64 mutedParts, juce::uint64 soloedParts)   { muteMask = mutedParts; soloMask = soloedParts; }
+        juce::uint64 getMutedParts() const    { return muteMask.load(); }     // (the tests)
+        juce::uint64 getSoloedParts() const   { return soloMask.load(); }
         // LOOP on ARRANGE: playing from inside [from, to) beats, it goes round from `from` at `to` (from < 0: off)
         void setLoop (double from, double to) { loopFrom = from; loopTo = to; }
         int getSolo() const                   { return solo.load(); }
