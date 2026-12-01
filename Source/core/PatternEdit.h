@@ -83,6 +83,7 @@ namespace ss
 
         int noteAt (double beat, int pitch) const;             // the note there (the last drawn on top), -1 if none
         bool nearEnd (int index, double beat, double tolerance) const;   // on the note's right end: stretching, not moving
+        bool nearStart (int index, double beat, double tolerance) const; // on its left end: stretching its start
 
         // ---- one step each (one undo)
         int addNote (double beat, int pitch);                  // at the snap before `beat`: it becomes the only selected note
@@ -138,6 +139,7 @@ namespace ss
         void beginDrag();
         void dragMove (double beats, int up);                  // every selected note (`up`: semitones, or rows for the drums)
         void dragResize (double beats);                        // every selected note's end
+        void dragResizeStart (double beats);                   // every selected note's start (its end stays)
         // that note's velocity; when it's selected, every selected note moves up or down by the same amount, from where it was
         void dragVelocity (int index, int velocity);
         bool endDrag();                                        // true when something changed

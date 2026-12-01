@@ -74,6 +74,12 @@ namespace ss::ui
         void setCue (double beat);
         double getCue() const                                { return cue; }
         double sectionStart() const;                         // where the open section starts in the song (beats)
+        // LOOP: play round part of the section; its ends are dragged on the top row (beats from the section's start)
+        void setLooping (bool on);
+        void setLoopRange (double from, double to);
+        bool isLooping() const                               { return looping; }
+        double getLoopFrom() const                           { return loopFrom; }
+        double getLoopTo() const                             { return loopTo; }
         void pasteHere();                                    // Ctrl+V: at the playhead, which moves to the end of it
         // "Copy these chords to...": the strip's menu opens a box to tick the other sections; COPY gives them this
         // section's chords (bar for bar), and your notes there follow them
@@ -133,6 +139,8 @@ namespace ss::ui
         bool recording = false, stepInput = false;
         double stepCursor = 0.0;
         double cue = 0.0;                                    // the playhead while stopped (beats from the section's start)
+        bool looping = false;
+        double loopFrom = 0.0, loopTo = 0.0;
         PickSectionsPanel copyPanel;
         void nameChordsFrom (const std::vector<PatternNote>&);   // pasted chords: the strip says what they are
         void nameOwnChords();                                   // your chord part (opened or edited): the strip says its chords
@@ -173,7 +181,8 @@ namespace ss::ui
                    doneBtn { "DONE", PillButton::Style::gold };
         TransportButton playBtn { TransportButton::Icon::play }, recordBtn { TransportButton::Icon::record };
         PillButton stepBtn { "STEP INPUT", PillButton::Style::subtle },
-                   metronomeBtn { "METRONOME", PillButton::Style::subtle };
+                   metronomeBtn { "METRONOME", PillButton::Style::subtle },
+                   loopBtn { "LOOP", PillButton::Style::subtle };
 
         // the building tools, on the right
         struct StampChord { juce::String name; std::optional<Chord> chord; };   // no chord: the bar's own

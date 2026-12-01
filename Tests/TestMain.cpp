@@ -2190,6 +2190,31 @@ namespace
                                      + (wrongNames.isEmpty() ? juce::String() : ": " + wrongNames.joinIntoString (", ")));
     }
 
+    void testStretchStart()
+    {
+        section ("A note stretched from its start");
+        ss::Pattern p;
+        p.bars = 2;
+        p.notes = { { 1.0, 2.0, 60, 100 }, { 4.0, 1.0, 64, 100 } };
+        ss::PatternEditor ed;
+        ed.load (p, 2);
+        ed.select (0, false);
+        const bool onStart = ed.nearStart (0, 1.05, 0.1) && ! ed.nearStart (0, 2.0, 0.1) && ed.nearEnd (0, 2.95, 0.1);
+        ed.beginDrag();
+        ed.dragResizeStart (-0.5);
+        const auto earlier = ed.notes()[0].n;
+        ed.dragResizeStart (5.0);                            // (past its end: it keeps the shortest length)
+        const auto latest = ed.notes()[0].n;
+        ed.dragResizeStart (-3.0);                           // (before the section: from its start)
+        const auto first = ed.notes()[0].n;
+        const bool changed = ed.endDrag();
+        ed.undo();
+        check (onStart && std::abs (earlier.start - 0.5) < 1e-9 && std::abs (earlier.length - 2.5) < 1e-9
+                   && std::abs (latest.start + latest.length - 3.0) < 1e-9 && latest.length < 0.1
+                   && std::abs (first.start) < 1e-9 && std::abs (first.length - 3.0) < 1e-9 && changed && std::abs (ed.notes()[0].n.start - 1.0) < 1e-9,
+               "a note's left end stretches its start (earlier or later, its end staying put), one UNDO");
+    }
+
     void testBuildingTools()
     {
         section ("The piano roll's building tools");
@@ -3519,6 +3544,20 @@ namespace
                                 roll.togglePlay();
                                 check (showsStop && ! proc.sketch.isPlaying(), "the song playing from ARRANGE: the piano roll shows STOP, and it stops the song");
                             }
+                            // LOOP in the piano roll: round bars 2 and 3, PLAY from outside it starts at its start
+                            {
+                                roll.setCue (0.0);
+                                roll.setLooping (true);
+                                const bool on = roll.isLooping() && roll.getLoopFrom() == 0.0 && roll.getLoopTo() == 8.0;
+                                roll.setLoopRange (4.0, 12.0);
+                                roll.setCue (20.0);
+                                roll.togglePlay();
+                                const double at = proc.sketch.getPosition();
+                                roll.togglePlay();
+                                roll.setLooping (false);
+                                check (on && at >= 4.0 && at < 12.0 && ! roll.isLooping(),
+                                       "the piano roll's LOOP: two bars from the playhead's bar; moved to bars 2 and 3, PLAY starts there (" + juce::String (at, 2) + ")");
+                            }
                             // the playhead: shown while stopped, PLAY starts there; a paste goes there and names its chords
                             roll.setCue (8.0);
                             roll.togglePlay();
@@ -4224,6 +4263,7 @@ int main (int argc, char** argv)
     testKeyboard();
     testFollowChord();
     testHarmonyAudit();
+    testStretchStart();
     testTransport();
     testPatterns();
     testPatternEditor();

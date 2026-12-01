@@ -667,6 +667,13 @@ Built in steps, each one a build the owner can try:
     beat rename the strip there (`chordFromNotes`: exact pitch classes, the bass as the root first, then the
     plainest name; `setBeatChord`, without moving any notes).
   - Every key on the keyboard has its name (C's and the key note bold).
+- **The piano roll's LOOP and mouse** *(1.17.0; the owner: "a loop option in the individual events too ... left click
+  draw and right click select ... instead of a sight for draw keep it an arrow, the point clicked is where the note
+  starts ... notes should be able to be expanded from either side")*: LOOP (the page's `looping`, `loopFrom / loopTo`,
+  not saved; another section switches it off) with gold ends on the top row (`Drag::loopStart / loopEnd`, to a beat),
+  played by `setSectionLoop` -> the player's loop split. The right button selects (a note, Shift adds; right-drag a box
+  or the selection) instead of deleting (double-click and Delete still do). The pointer stays an arrow over empty
+  grid (no crosshair). A note's left end stretches its start (`nearStart`, `dragResizeStart`; the end stays).
 - **The harmony audit** *(1.16.0; the owner: "might as well audit and make sure all the notes and chords are playing
   correctly")*: `testHarmonyAudit` plays every style (50) in a major key, a minor key, and with chords you pick (a
   bVII, a major II, a maj7, a dominant 7 put in mid-bar), and checks every chord and pad note is a note of the chord

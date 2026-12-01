@@ -81,6 +81,13 @@ namespace ss
         return beat >= n.start + n.length - juce::jmin (tolerance, n.length * 0.4);
     }
 
+    bool PatternEditor::nearStart (int index, double beat, double tolerance) const
+    {
+        if (index < 0 || index >= (int) items.size()) return false;
+        const auto& n = items[(size_t) index].n;
+        return beat <= n.start + juce::jmin (tolerance, n.length * 0.4);
+    }
+
     void PatternEditor::checkpoint()
     {
         undos.push_back (items);
@@ -652,6 +659,20 @@ namespace ss
             }
         for (size_t k = 0; k < items.size(); ++k)
             if (items[k].selected) { lastLength = items[k].n.length; break; }
+    }
+
+    void PatternEditor::dragResizeStart (double beats)
+    {
+        if (! dragging) beginDrag();
+        for (size_t k = 0; k < items.size() && k < dragFrom.size(); ++k)
+            if (dragFrom[k].selected)
+            {
+                const auto& n = dragFrom[k].n;
+                const double end = n.start + n.length;
+                const double start = juce::jlimit (0.0, end - shortest, n.start + beats);
+                items[k].n.start = start;
+                items[k].n.length = end - start;
+            }
     }
 
     void PatternEditor::dragVelocity (int index, int velocity)

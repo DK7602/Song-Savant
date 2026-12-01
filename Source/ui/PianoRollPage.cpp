@@ -212,6 +212,14 @@ namespace ss::ui
                     juce::PathStrokeType (1.2f).createDashedStroke (dashed, outline, dashes, 2);
                     g.fillPath (dashed);
                 }
+                if (page.looping && page.loopTo > page.loopFrom)
+                {
+                    const float a = (float) beatX (page.loopFrom), b = (float) beatX (page.loopTo);
+                    g.setColour (p.gold.withAlpha (0.06f));
+                    g.fillRect (juce::Rectangle<float> (a, notes.getY(), b - a, notes.getHeight()));
+                    g.setColour (p.gold.withAlpha (0.6f));
+                    for (float x : { a, b }) g.fillRect (x - 0.5f, notes.getY(), 1.0f, notes.getHeight());
+                }
                 if (playhead >= 0.0)
                 {
                     g.setColour (p.gold);
@@ -241,9 +249,9 @@ namespace ss::ui
             else if (notes.contains (pos))
             {
                 const int i = page.editor.noteAt (xBeat (pos.x), yPitch (pos.y));
-                if (i >= 0) shape = page.editor.nearEnd (i, xBeat (pos.x), 7.0 / pxPerBeat) ? juce::MouseCursor::LeftRightResizeCursor
-                                                                                             : juce::MouseCursor::DraggingHandCursor;
-                else if (page.tool == Tool::draw || page.tool == Tool::stamp) shape = juce::MouseCursor::CrosshairCursor;
+                if (i >= 0) shape = page.editor.nearEnd (i, xBeat (pos.x), 7.0 / pxPerBeat) || page.editor.nearStart (i, xBeat (pos.x), 7.0 / pxPerBeat)
+                                        ? juce::MouseCursor::LeftRightResizeCursor : juce::MouseCursor::DraggingHandCursor;
+                // (drawing: the arrow; a note starts where its tip clicks)
             }
             else if (vel.contains (pos)) shape = juce::MouseCursor::UpDownResizeCursor;
             setMouseCursor (shape);
@@ -279,6 +287,12 @@ namespace ss::ui
                 page.setStepCursor (xBeat (pos.x));          // STEP INPUT: the cursor goes where you click
                 return;
             }
+            if (ruler.contains (pos) && pos.y < ruler.getY() + timeH && ! e.mods.isPopupMenu() && page.looping)
+            {
+                // LOOP: grab an end to move it
+                if (std::abs (pos.x - (float) beatX (page.loopFrom)) < 8.0f) { drag = Drag::loopStart; return; }
+                if (std::abs (pos.x - (float) beatX (page.loopTo)) < 8.0f) { drag = Drag::loopEnd; return; }
+            }
             if (ruler.contains (pos) && pos.y < ruler.getY() + timeH && ! e.mods.isPopupMenu())
             {
                 // the very top: the playhead goes here (drag to move it)
@@ -298,7 +312,29 @@ namespace ss::ui
             const double beat = xBeat (pos.x);
             const int pitch = yPitch (pos.y);
             const int i = ed.noteAt (beat, pitch);
-            if (e.mods.isPopupMenu() || page.tool == Tool::erase)
+            if (e.mods.isPopupMenu())
+            {
+                // the right button selects: a note (Shift adds it), or drag a box round some
+                if (i >= 0)
+                {
+                    if (! ed.notes()[(size_t) i].selected || e.mods.isShiftDown()) ed.select (i, e.mods.isShiftDown());
+                    grabbed = i;
+                    downBeat = beat;
+                    downPitch = pitch;
+                    ed.beginDrag();
+                    drag = Drag::move;
+                    heard = ed.notes()[(size_t) i].n.note;
+                }
+                else
+                {
+                    if (! e.mods.isShiftDown()) ed.selectNone();
+                    downPos = pos;
+                    drag = Drag::box;
+                }
+                repaint();
+                return;
+            }
+            if (page.tool == Tool::erase)
             {
                 if (i >= 0) { ed.erase (i); page.edited(); }
                 drag = Drag::erase;
@@ -331,7 +367,7 @@ namespace ss::ui
                 if (! ed.notes()[(size_t) i].selected || e.mods.isShiftDown()) ed.select (i, e.mods.isShiftDown());
                 grabbed = i;
                 ed.beginDrag();
-                drag = ed.nearEnd (i, beat, 7.0 / pxPerBeat) ? Drag::resize : Drag::move;
+                drag = ed.nearEnd (i, beat, 7.0 / pxPerBeat) ? Drag::resize : ed.nearStart (i, beat, 7.0 / pxPerBeat) ? Drag::resizeStart : Drag::move;
                 heard = ed.notes()[(size_t) i].n.note;
                 if (drag == Drag::move) page.preview (heard);
             }
@@ -366,6 +402,23 @@ namespace ss::ui
                 case Drag::cue:
                     page.setCue (ed.snapNearest (beatAt (pos.x)));
                     break;
+                case Drag::loopStart:
+                case Drag::loopEnd:
+                {
+                    const double at = std::round (beatAt (pos.x));          // (to a beat)
+                    if (drag == Drag::loopStart) page.setLoopRange (juce::jmin (at, page.loopTo - 1.0), page.loopTo);
+                    else page.setLoopRange (page.loopFrom, juce::jmax (at, page.loopFrom + 1.0));
+                    repaint();
+                    break;
+                }
+                case Drag::resizeStart:
+                {
+                    double d = xBeat (pos.x) - downBeat;
+                    if (ed.snap > 0.0) d = std::round (d / ed.snap) * ed.snap;
+                    ed.dragResizeStart (d);
+                    repaint();
+                    break;
+                }
                 case Drag::velocity:
                     ed.dragVelocity (velNote, velocityAt (pos.y));
                     repaint();
@@ -414,7 +467,7 @@ namespace ss::ui
 
         void mouseUp (const juce::MouseEvent&) override
         {
-            if ((drag == Drag::move || drag == Drag::resize || drag == Drag::velocity) && page.editor.endDrag()) page.edited();
+            if ((drag == Drag::move || drag == Drag::resize || drag == Drag::resizeStart || drag == Drag::velocity) && page.editor.endDrag()) page.edited();
             drag = Drag::none;
             box = {};
             grabbed = velNote = -1;
@@ -440,7 +493,7 @@ namespace ss::ui
         }
 
     private:
-        enum class Drag { none, keys, velocity, erase, move, resize, box, cue };
+        enum class Drag { none, keys, velocity, erase, move, resize, resizeStart, box, cue, loopStart, loopEnd };
 
         void layoutAreas()
         {
@@ -643,6 +696,15 @@ namespace ss::ui
                                         juce::Justification::centredLeft, true);
                         }
             }
+            if (page.looping && page.loopTo > page.loopFrom)
+            {
+                // LOOP: its stretch on the top row, gold ends to drag
+                const float a = (float) beatX (page.loopFrom), b = (float) beatX (page.loopTo);
+                g.setColour (p.gold.withAlpha (0.3f));
+                g.fillRect (juce::Rectangle<float> (a, ruler.getY() + 1.0f, b - a, timeH - 2.0f));
+                g.setColour (p.gold);
+                for (float x : { a, b }) g.fillRoundedRectangle (x - 3.0f, ruler.getY(), 6.0f, timeH, 2.0f);
+            }
             if (playhead >= 0.0)
             {
                 const float x = (float) beatX (playhead);
@@ -840,6 +902,9 @@ namespace ss::ui
         stepBtn.setTooltip ("STEP INPUT: hold a key (or a chord) on your MIDI keyboard and it goes in at the cursor, as long as "
                             "the snap; the cursor then moves on. Click the grid (or use the left and right arrows) to move the cursor.");
         stepBtn.onClick = [this] { setStepInput (! stepInput); };
+        loopBtn.setComponentID ("tab");
+        loopBtn.setTooltip ("LOOP: play round part of this section: drag its gold ends on the top row");
+        loopBtn.onClick = [this] { setLooping (! looping); };
         metronomeBtn.setComponentID ("tab");
         metronomeBtn.setTooltip ("METRONOME: on, a click on every beat while it plays (and a bar of clicks before RECORD); off, no clicks");
         metronomeBtn.onClick = [this]
@@ -849,7 +914,7 @@ namespace ss::ui
             updateButtons();
         };
         for (auto* b : { &lengthBtn, &differentBtn, &startBtn, &drawBtn, &selectBtn, &eraseBtn, &snapBtn, &zoomOutBtn, &zoomInBtn,
-                         &ghostsBtn, &aloneBtn, &bandBtn, &undoBtn, &redoBtn, &doneBtn, &stepBtn, &metronomeBtn })
+                         &ghostsBtn, &aloneBtn, &bandBtn, &undoBtn, &redoBtn, &doneBtn, &stepBtn, &metronomeBtn, &loopBtn })
             addAndMakeVisible (b);
         addAndMakeVisible (playBtn);
         addAndMakeVisible (recordBtn);
@@ -992,6 +1057,7 @@ namespace ss::ui
         stepHeld.clear();
         stepCursor = 0.0;
         cue = 0.0;
+        if (looping) setLooping (false);                     // (another section: its own loop when you want one)
         stripMode = 0;
         if (isDrums() && tool == Tool::stamp) tool = Tool::draw;
         status.clear();
@@ -1173,6 +1239,7 @@ namespace ss::ui
         recordBtn.setToggleState (recording, juce::dontSendNotification);
         stepBtn.setToggleState (stepInput, juce::dontSendNotification);
         metronomeBtn.setToggleState (proc.getMetronome(), juce::dontSendNotification);
+        loopBtn.setToggleState (looping, juce::dontSendNotification);
         undoBtn.setEnabled (editor.canUndo());
         redoBtn.setEnabled (editor.canRedo());
         snapBtn.setButtonText ("SNAP: " + snapName (editor.snap));
@@ -1180,6 +1247,31 @@ namespace ss::ui
         playBtn.setToggleState (playing, juce::dontSendNotification);
         playBtn.setTooltip (playing ? (proc.isSketchPlaying (SongSavantProcessor::SketchMode::song) ? "Stop the song (Space)" : "Stop (Space)")
                                     : "Hear this section, looped (Space)");
+    }
+
+    void PianoRollPage::setLooping (bool on)
+    {
+        const double total = editor.visibleBars() * 4.0;
+        if (on && (loopTo <= loopFrom || loopTo > total + 1.0e-6))
+        {
+            // round two bars from the playhead's bar
+            loopFrom = std::floor (cue / 4.0 + 1.0e-9) * 4.0;
+            loopTo = juce::jmin (total, loopFrom + 8.0);
+            if (loopTo - loopFrom < 1.0) { loopFrom = 0.0; loopTo = total; }
+        }
+        looping = on;
+        proc.setSectionLoop (looping ? loopFrom : -1.0, loopTo);
+        updateButtons();
+        grid->repaint();
+    }
+
+    void PianoRollPage::setLoopRange (double from, double to)
+    {
+        const double total = editor.visibleBars() * 4.0;
+        loopFrom = juce::jlimit (0.0, juce::jmax (0.0, total - 1.0), from);
+        loopTo = juce::jlimit (loopFrom + 1.0, juce::jmax (loopFrom + 1.0, total), to);
+        if (looping) proc.setSectionLoop (loopFrom, loopTo);
+        grid->repaint();
     }
 
     double PianoRollPage::sectionStart() const
@@ -1198,7 +1290,7 @@ namespace ss::ui
         else
         {
             updateSketch();
-            proc.playSection (0.0, cue);                 // from the playhead
+            proc.playSection (0.0, looping && (cue < loopFrom || cue >= loopTo) ? loopFrom : cue);   // from the playhead (or the loop)
         }
         updateButtons();
     }
@@ -2096,8 +2188,8 @@ namespace ss::ui
         }
         g.setColour (p.dim);
         g.setFont (sans (12.0f));
-        g.drawText ("Top row: move the playhead  |  a beat under it: put in a chord  |  click: add a note  |  drag: move  |  drag its end: longer / shorter  |  "
-                    "double-click or right-click: delete  |  Ctrl + drag: select  |  Ctrl+C / V / D  |  Ctrl+Z: undo  |  Space: play",
+        g.drawText ("Top row: the playhead  |  a beat under it: a chord  |  click: add a note  |  right-click: select (drag: a box)  |  drag: move  |  drag either end: longer / shorter  |  "
+                    "double-click: delete  |  Ctrl+C / V / D  |  Ctrl+Z: undo  |  Space: play",
                     hintArea, juce::Justification::centredLeft, true);
     }
 
@@ -2141,7 +2233,7 @@ namespace ss::ui
         auto row3 = r.removeFromTop (46.0f);
         // a narrow window: everything on this row a little smaller
         const float need = 3 * 88.0f + 8.0f + 136.0f + 86.0f + 102.0f + 44.0f + 6.0f + 84.0f + 140.0f + 12.0f + 84.0f + 84.0f + 24.0f
-                           + 44.0f + 4.0f + 112.0f + 4.0f + 116.0f + 10.0f;
+                           + 44.0f + 4.0f + 112.0f + 4.0f + 116.0f + 4.0f + 70.0f + 10.0f;
         const float k = juce::jlimit (0.7f, 1.0f, row3.getWidth() / need);
         auto place = [&row3, k] (juce::Component& c, float w, bool fromRight, float h = 34.0f)
         {
@@ -2156,6 +2248,8 @@ namespace ss::ui
         place (aloneBtn, 84.0f, true);
         row3.removeFromRight (10.0f * k);
         place (metronomeBtn, 116.0f, true);
+        row3.removeFromRight (4.0f);
+        place (loopBtn, 70.0f, true);
         row3.removeFromRight (4.0f);
         place (stepBtn, 112.0f, true);
         row3.removeFromRight (6.0f);

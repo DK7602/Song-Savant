@@ -230,6 +230,7 @@ void SongSavantProcessor::applySolo()
     }
     sketch.setMix (muted, soloed);
     if (sketchMode == SketchMode::song && song.looping && song.loopTo > song.loopFrom) sketch.setLoop (song.loopFrom, song.loopTo);
+    else if (sketchMode == SketchMode::section && sectionLoopFrom >= 0.0 && sectionLoopTo > sectionLoopFrom) sketch.setLoop (sectionLoopFrom, sectionLoopTo);
     else sketch.setLoop (-1.0, -1.0);
 }
 

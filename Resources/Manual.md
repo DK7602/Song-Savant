@@ -324,6 +324,8 @@ The piano roll is where you change a part note by note, or write your own from a
 
 **The playhead** (the gold marker and line) shows where things start, even when it's stopped. If the whole song is playing (started on ARRANGE), the play button here shows STOP and stops it, and the song's playhead shows while it's in this section; clicking the top row moves the song there. **Click or drag the thin top row** (with the bar numbers) to move it, to the snap. **Play** (or Space) and **RECORD** start from it, and moving it while it plays carries on from there. **Ctrl+V pastes at the playhead** (the first note you copied lands on it), then the playhead moves to the end of what you pasted, so pressing Ctrl+V again carries on after it.
 
+**LOOP** (next to METRONOME) plays round part of the section: its stretch shows on the top row between two gold ends; **drag an end** to move it (to a beat). Switched on, it loops two bars from the playhead's bar. PLAY starts at the loop's start when the playhead is outside it. Opening another section switches it off.
+
 **Your own chords.** Click along the top, over **any beat**, to put a chord there: the chords in your key with their numbers (I, IV, V, vi...), **Richer** ones (sus, 7ths), or **Any chord** (every root, major, minor, 7, maj7, m7, sus2, sus4, dim). Every section with this name gets it. The gold notes, STAMP CHORDS' THIS BAR and the chord chips follow your chords, and so do the parts Song Savant suggests here. **Your own notes follow too**: in that bar, each note of the old chord moves to the same note of the new one (the root to the new root, the 3rd to the new 3rd, the 7th to the new 7th), staying as close to where it was as it can, and the notes in between move with it and stay in the key. That goes for the part you're in and your other parts in that section (not the drums). **UNDO** takes back this part's notes (the chord stays: pick the old chord again and your notes move back).
 
 - **The chord goes in on that beat, in the octave you've been using.** Picking a chord puts its notes on the beat you clicked (TRIAD, 7TH or SPREAD in the CHORD STAMP panel decide how many and how they're spread): where you put that chord before, or next to the chord just before it. When none of what you've played is in view (you scrolled to another octave), it goes in the middle of the keys you can see, so scroll there first to put it higher or lower (or drag it afterwards). Whatever this part had starting on that beat makes way for it (its length and how hard it played are kept). With nothing there before, it lasts until the next chord, the next note or the end of the bar, and a note still sounding there stops where it starts. Pick a bar's chord again to put it back in clean.
@@ -334,10 +336,11 @@ The piano roll is where you change a part note by note, or write your own from a
 
 **Editing with the mouse**
 
-- **Click** an empty spot: a new note (as long as the last one you made). You hear it.
-- **Drag** a note to move it; **drag its right end** to make it longer or shorter.
-- **Double-click** or **right-click** a note to delete it (or drag with the right button over several). With **ERASE** picked, a normal click deletes.
-- **Ctrl + drag** (or **SELECT**) on an empty spot draws a box: the notes in it are selected. Shift adds to what's selected. Dragging a selected note moves them all.
+- **Left-click** an empty spot: a new note, starting where the arrow's tip clicks (to the snap), as long as the last one you made. You hear it.
+- **Right-click** selects: a note (Shift adds it to the others), or **drag with the right button** on an empty spot for a box round several. Right-drag a selected note to move them all.
+- **Drag** a note to move it; **drag either end** (the left or the right) to make it start earlier or later, or end earlier or later.
+- **Double-click** a note to delete it (or press Delete for the selected ones). With **ERASE** picked, a normal click deletes.
+- **Ctrl + drag** (or **SELECT**) on an empty spot also draws a box. Dragging a selected note moves them all.
 - **Velocity:** drag a note's stem up or down. With several notes selected, they all move up or down together by the same amount, each from where it was (so the louder ones stay louder).
 - Mouse wheel: up and down; Shift + wheel: across; Ctrl + wheel: zoom.
 
@@ -389,7 +392,7 @@ Click **STAMP CHORDS** again (or DRAW) to go back to single notes.
 
 Open the drum card's **EDIT** (or double-click a drums box on ARRANGE) and the keyboard becomes a list of drums, a row each, top to bottom: Crash, Ride, Open Hat, Closed Hat, Pedal Hat, High / Mid / Low Tom, Clap, Snare, Rim, Kick, 808, Shaker, Perc. Click a row to hear that drum.
 
-- Click to add a hit, drag to move it (up and down goes a row at a time: from the snare to the clap, say), right-click or double-click to delete. The arrow keys move the selected hits a row.
+- Click to add a hit, drag to move it (up and down goes a row at a time: from the snare to the clap, say), double-click to delete, right-click to select. The arrow keys move the selected hits a row.
 - Hits start as 16ths. Velocity, copy, paste, duplicate and undo work the same as for the other parts.
 - The tools for drums are **QUANTIZE**, **HUMANIZE**, **CHOP** and **FLIP** (back to front). CHOP makes rolls: pick a hit (or draw a longer one), then CHOP > *Into 16ths (a roll)* or *Into 32nds (a fast roll)*. That's the trap hi-hat roll. **A NEW IDEA FOR THIS PART** writes another beat in your song's style.
 - Your beat plays on the kit on the drum card. Drag it into your DAW and each drum lands on that kit's own pad: a Groove Grabber kit gets Groove Grabber's pads (the 808 on its own pad), other kits get their drum map's notes, or the usual layout (General MIDI). Here in Song Savant you hear simple sketch drums (the 808 plays as a kick).

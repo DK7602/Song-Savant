@@ -62,7 +62,9 @@ public:
     void songPause();
     void songMoveTo (double beats);
     void songStep (int direction);                      // rewind (-1) / fast forward (+1): to the bar line before / after
-    void songMixChanged()                               { applySolo(); }   // ARRANGE's M / S or LOOP changed (song.mutedParts...)
+    void songMixChanged()                               { applySolo(); }
+    // The piano roll's LOOP: inside the section, from / to in beats (from < 0: the whole section, as always)
+    void setSectionLoop (double from, double to)        { sectionLoopFrom = from; sectionLoopTo = to; applySolo(); }   // ARRANGE's M / S or LOOP changed (song.mutedParts...)
     double songPosition() const;                        // the playhead, in beats from the start (playing or not)
     double songLength() const                           { return songSketch != nullptr ? songSketch->lengthBeats : 0.0; }
     bool songFollowsDaw() const                         { return isSketchPlaying (SketchMode::song) && sketch.isFollowingHost(); }
@@ -118,6 +120,7 @@ private:
     std::shared_ptr<const ss::SketchSong> loopSketch, songSketch, sectionSketch;
     std::shared_ptr<const ss::SketchSong>& sketchFor (SketchMode m)   { return m == SketchMode::loop ? loopSketch : m == SketchMode::song ? songSketch : sectionSketch; }
     juce::String soloRole;                               // the Song page's one part on its own ("" every part)
+    double sectionLoopFrom = -1.0, sectionLoopTo = -1.0;
     juce::String sectionSolo;                            // the piano roll's part, when it plays ALONE
     double songCursor = 0.0;                             // where the song's playhead waits (beats)
     std::atomic<double> hostBpm { 0.0 };
