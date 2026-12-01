@@ -73,6 +73,7 @@ namespace ss::ui
         // along the very top (over the chords) to move it. Moving it while playing plays from there.
         void setCue (double beat);
         double getCue() const                                { return cue; }
+        double sectionStart() const;                         // where the open section starts in the song (beats)
         void pasteHere();                                    // Ctrl+V: at the playhead, which moves to the end of it
         // "Copy these chords to...": the strip's menu opens a box to tick the other sections; COPY gives them this
         // section's chords (bar for bar), and your notes there follow them
@@ -81,6 +82,7 @@ namespace ss::ui
         PickSectionsPanel& getCopyChordsPanel()              { return copyPanel; }
         void keyEvent (int note, int velocity, double beat);   // a key down (velocity > 0) or up, where the playback was
         void updateButtonsForTests()                     { updateButtons(); }
+        bool isPlayingForTests() const                   { return playBtn.getToggleState(); }   // the play button shows STOP
         juce::File writeMidi();                          // what the drag chip drags
         // your own chords: a bar's chord (in every section of this name; empty: Song Savant's again), or all back
         void pickChord (int bar, const juce::String& chord)  { pickChordAt (bar * 4, chord); }
@@ -133,6 +135,7 @@ namespace ss::ui
         double cue = 0.0;                                    // the playhead while stopped (beats from the section's start)
         PickSectionsPanel copyPanel;
         void nameChordsFrom (const std::vector<PatternNote>&);   // pasted chords: the strip says what they are
+        void nameOwnChords();                                   // your chord part (opened or edited): the strip says its chords
         void chordsChanged();
         std::vector<Chord> chordsHere() const;              // the open section's chord for each bar
         std::vector<Chord> beatsHere() const;               // ... and for each beat

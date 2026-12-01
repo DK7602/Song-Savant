@@ -813,7 +813,7 @@ namespace ss::ui
 
     void ArrangePage::showTransport()
     {
-        const bool playing = proc.isSketchPlaying (SongSavantProcessor::SketchMode::song);
+        const bool playing = proc.sketch.isPlaying();          // (the song, or anything else playing: STOP stops it)
         const bool withDaw = proc.songFollowsDaw();
         if (playBtn.getToggleState() != playing || playing != wasPlaying)
         {
@@ -826,9 +826,10 @@ namespace ss::ui
         }
         // inside Cubase while Cubase plays, it plays along with Cubase: Cubase's own buttons move it
         for (auto* b : { &toStartBtn, &rewindBtn, &forwardBtn, &toEndBtn }) b->setEnabled (! withDaw);
-        pauseBtn.setEnabled (playing);
-        grid.setPlayhead (hasPalette ? proc.songPosition() : -1.0, playing);
-        if (playing && grid.getWidth() > view.getWidth())
+        const bool songPlaying = proc.isSketchPlaying (SongSavantProcessor::SketchMode::song);
+        pauseBtn.setEnabled (songPlaying);
+        grid.setPlayhead (hasPalette ? proc.songPosition() : -1.0, songPlaying);
+        if (songPlaying && grid.getWidth() > view.getWidth())
         {
             // a long song that scrolls: keep the playhead in sight
             const float x = grid.xAt (proc.songPosition());
@@ -858,6 +859,7 @@ namespace ss::ui
     void ArrangePage::togglePlay()
     {
         if (proc.isSketchPlaying (SongSavantProcessor::SketchMode::song)) proc.songStop();
+        else if (proc.sketch.isPlaying()) proc.stopSketch();     // (something else playing: the piano roll's section, the cards)
         else proc.songPlay();
         showTransport();
     }

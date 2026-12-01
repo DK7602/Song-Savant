@@ -3343,6 +3343,30 @@ namespace
                                            && verseChords[4].name == chorusChords[4].name && roll.getStatus().contains ("copied to: Verse"),
                                        "the piano roll: Copy these chords to... the Verse: it has the chorus's chords (" + verseChords[0].name + ", " + verseChords[4].name + ")");
                             }
+                            // your own chord part names the strip: Keys playing C on bar 1 and G on bar 2 (melody lines don't)
+                            {
+                                const auto bassBefore = ss::chordsByBeat (plan, proc.song.arrangement.sections[(size_t) sec]);
+                                const bool bassKept = bassBefore.size() > 8;          // (the bass line above renamed nothing)
+                                if (v.showPianoRoll ("Keys", sec))
+                                {
+                                    auto& ke = roll.getEditor();
+                                    ke.replaceAll ({ { 0.0, 4.0, 60, 90 }, { 0.0, 4.0, 64, 90 }, { 0.0, 4.0, 67, 90 },
+                                                     { 4.0, 4.0, 55, 90 }, { 4.0, 4.0, 59, 90 }, { 4.0, 4.0, 62, 90 } });
+                                    roll.edited();
+                                    const auto named = ss::chordsByBeat (plan, proc.song.arrangement.sections[(size_t) sec]);
+                                    check (bassKept && named.size() > 8 && named[0].name == "C" && named[4].name == "G",
+                                           "your Keys part plays C then G: the strip says C and G there (" + (named.size() > 4 ? named[0].name + " " + named[4].name : juce::String()) + ")");
+                                    v.showPianoRoll ("Bass", sec);
+                                }
+                            }
+                            // the song playing from ARRANGE: the piano roll's button stops it
+                            {
+                                proc.songPlay();
+                                roll.updateButtonsForTests();
+                                const bool showsStop = proc.isSketchPlaying (SongSavantProcessor::SketchMode::song) && roll.isPlayingForTests();
+                                roll.togglePlay();
+                                check (showsStop && ! proc.sketch.isPlaying(), "the song playing from ARRANGE: the piano roll shows STOP, and it stops the song");
+                            }
                             // the playhead: shown while stopped, PLAY starts there; a paste goes there and names its chords
                             roll.setCue (8.0);
                             roll.togglePlay();

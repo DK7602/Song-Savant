@@ -681,6 +681,11 @@ Built in steps, each one a build the owner can try:
   1.15.2 (the owner: editing a box and playing it, "the soloed and muted parts should stay muted or soloed"): the
   piano roll's section playback WITH THE BAND gets the same masks (`applySolo`, from the section's sketch); ALONE
   still plays only the open part. 1.15.1: with any S, the other tracks' M lights softer.
+  1.15.3 (the owner: "the timeline note / chords aren't updating"; and the song started on ARRANGE kept playing in
+  the piano roll with no STOP): a part of yours that plays chords (`playsChords`) renames the strip whenever it's
+  opened or edited (`nameOwnChords` -> `nameChordsFrom`; a chord with the same root and notes keeps its spelling, so
+  Bb never turns into A#). Both pages' play buttons show STOP while anything plays and stop it (the piano roll stops
+  the song with `songStop`); the roll shows the song's playhead inside its section, and its top row moves the song.
 - **Copy these chords to...** *(1.14.0; the owner asked for "a quick way to copy / paste a set of chords like other DAWs
   ... if I build an 8-bar loop but want it throughout multiple parts of the song", then "yes" to ticking sections)*:
   the chord strip's menu (and a section's menu on ARRANGE: "Copy its chords to...") opens `PickSectionsPanel` (tick

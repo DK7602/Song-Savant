@@ -996,6 +996,7 @@ namespace ss::ui
         if (isDrums() && tool == Tool::stamp) tool = Tool::draw;
         status.clear();
         load();
+        nameOwnChords();
         buildChordChips();
         buildTabs();
         updateSketch();
@@ -1037,6 +1038,7 @@ namespace ss::ui
         if (seenEdits >= 0 && ! status.startsWith ("Dropped")) status.clear();
         seenEdits = editor.edits();
         if (const auto* p = part()) proc.song.storePattern (section, *p, editor.pattern());
+        nameOwnChords();
         updateSketch();
         updateButtons();
         dragChip.setFile (writeMidi(), juce::String (editor.visibleBars()) + " bars, " + keyName (plan.key), "Nothing to drag yet");
@@ -1174,15 +1176,25 @@ namespace ss::ui
         undoBtn.setEnabled (editor.canUndo());
         redoBtn.setEnabled (editor.canRedo());
         snapBtn.setButtonText ("SNAP: " + snapName (editor.snap));
-        const bool playing = proc.isSketchPlaying (SongSavantProcessor::SketchMode::section);
+        const bool playing = proc.sketch.isPlaying();      // (this section, or the whole song started on ARRANGE)
         playBtn.setToggleState (playing, juce::dontSendNotification);
-        playBtn.setTooltip (playing ? "Stop (Space)" : "Hear this section, looped (Space)");
+        playBtn.setTooltip (playing ? (proc.isSketchPlaying (SongSavantProcessor::SketchMode::song) ? "Stop the song (Space)" : "Stop (Space)")
+                                    : "Hear this section, looped (Space)");
+    }
+
+    double PianoRollPage::sectionStart() const
+    {
+        double start = 0.0;
+        const auto& secs = proc.song.arrangement.sections;
+        for (int i = 0; i < section && i < (int) secs.size(); ++i) start += secs[(size_t) i].bars * 4.0;
+        return start;
     }
 
     void PianoRollPage::togglePlay()
     {
         if (recording) { stopRecording(); return; }
-        if (proc.isSketchPlaying (SongSavantProcessor::SketchMode::section)) proc.stopSketch();
+        if (proc.isSketchPlaying (SongSavantProcessor::SketchMode::song)) proc.songStop();   // (the song, started on ARRANGE)
+        else if (proc.sketch.isPlaying()) proc.stopSketch();
         else
         {
             updateSketch();
@@ -1327,8 +1339,15 @@ namespace ss::ui
         while (proc.nextKeyEvent (e)) keyEvent (e.note, e.velocity, e.beat);
         if (recording && ! proc.isSketchPlaying (SongSavantProcessor::SketchMode::section)) stopRecording();   // (stopped elsewhere)
         const bool playing = proc.isSketchPlaying (SongSavantProcessor::SketchMode::section);
-        if (playing != playBtn.getToggleState()) updateButtons();
-        grid->setPlayhead (playing ? proc.sketch.getPosition() : cue);    // (stopped: where PLAY starts)
+        const bool song = proc.isSketchPlaying (SongSavantProcessor::SketchMode::song);
+        if ((playing || proc.sketch.isPlaying()) != playBtn.getToggleState()) updateButtons();
+        if (song)
+        {
+            // the whole song playing (from ARRANGE): its playhead here while it's in this section
+            const double at = proc.songPosition() - sectionStart();
+            grid->setPlayhead (at >= 0.0 && at < editor.visibleBars() * 4.0 ? at : -1.0);
+        }
+        else grid->setPlayhead (playing ? proc.sketch.getPosition() : cue);    // (stopped: where PLAY starts)
     }
 
     void PianoRollPage::visibilityChanged()
@@ -1555,6 +1574,7 @@ namespace ss::ui
         const double total = editor.visibleBars() * 4.0;
         cue = juce::jlimit (0.0, juce::jmax (0.0, total - editor.snap), beat);
         if (proc.isSketchPlaying (SongSavantProcessor::SketchMode::section) && ! recording) proc.playSection (0.0, cue);   // (playing: from there)
+        else if (proc.isSketchPlaying (SongSavantProcessor::SketchMode::song)) proc.songMoveTo (sectionStart() + cue);  // (the song: here)
         else grid->setPlayhead (cue);
     }
 
@@ -1567,6 +1587,15 @@ namespace ss::ui
         edited();
         nameChordsFrom (pasted);
         setCue (end);
+    }
+
+    void PianoRollPage::nameOwnChords()
+    {
+        // a part of yours that plays chords: the strip says the chords it plays (where three or more notes start on a beat)
+        if (isDrums() || ! proc.song.isMine (section, role)) return;
+        const auto notes = editor.pattern().notes;
+        if (notes.empty() || ! playsChords (notes)) return;
+        nameChordsFrom (notes);
     }
 
     void PianoRollPage::nameChordsFrom (const std::vector<PatternNote>& pasted)
@@ -1588,7 +1617,14 @@ namespace ss::ui
             if (std::abs (start - beat) > 0.02) continue;
             const auto byBeat = chordsByBeat (plan, proc.song.arrangement.sections[(size_t) section]);
             if (beat < 0 || beat >= (int) byBeat.size()) continue;
-            if (const auto c = chordFromNotes (pitches, keyUsesFlats (plan.key)); c.has_value() && c->name != byBeat[(size_t) beat].name)
+            auto same = [] (const Chord& a, const Chord& b)
+            {
+                auto x = a.pitchClasses(), y = b.pitchClasses();
+                std::sort (x.begin(), x.end());
+                std::sort (y.begin(), y.end());
+                return a.root % 12 == b.root % 12 && x == y;          // (Bb and A#: the same chord, left as it's spelled)
+            };
+            if (const auto c = chordFromNotes (pitches, keyUsesFlats (plan.key)); c.has_value() && ! same (*c, byBeat[(size_t) beat]))
             {
                 setBeatChord (proc.song.arrangement, plan, section, beat, c->name);
                 changed = true;
