@@ -2,6 +2,7 @@
 //   SSTests              engine tests
 //   SSTests --shots DIR  also draw the screen to PNGs in DIR
 //   SSTests --real       also scan this computer for real and print the summary (a smoke test; nothing is changed)
+#include <set>
 #include "FakeComputer.h"
 #include "core/SetupScan.h"
 #include "core/ScanJob.h"
@@ -2050,6 +2051,145 @@ namespace
                "taken away again; and a chord past a section's new end goes with the bars");
     }
 
+    // The harmony audit: every style, in a major and a minor key, with Song Savant's chords and with chords you pick
+    // (in the key and out of it): the chords and pads play only the chord's notes, the bass starts each chord on one of
+    // its notes (and mostly the root), the melody stays in the key or on the chord, and what PLAY plays is what's dragged.
+    void testHarmonyAudit()
+    {
+        section ("Harmony audit: the notes fit the chords");
+        const std::vector<ss::ArrangementPart> parts { { "Drums", "Drums", ss::PartType::drums, ss::Kind::drums, false },
+                                                       { "Bass", "Bass", ss::PartType::bass, ss::Kind::bass, false },
+                                                       { "Keys", "Keys", ss::PartType::chords, ss::Kind::piano, false },
+                                                       { "Pad", "Pad", ss::PartType::pad, ss::Kind::pad, false },
+                                                       { "Lead", "Lead", ss::PartType::hook, ss::Kind::lead, false } };
+        const auto gm = ss::generalMidiDrums();
+        auto inKey = [] (int note, int key)
+        {
+            static const int major[] = { 0, 2, 4, 5, 7, 9, 11 }, minor[] = { 0, 2, 3, 5, 7, 8, 10 };
+            const int d = ((note - key % 12) % 12 + 12) % 12;
+            for (int i = 0; i < 7; ++i) if ((key >= 12 ? minor[i] : major[i]) == d) return true;
+            return false;
+        };
+        int walkUps = 0, chordNotes = 0, chordWrong = 0, bassStarts = 0, bassWrong = 0, bassRoot = 0, leadNotes = 0, leadOut = 0, songs = 0, playMismatch = 0;
+        juce::StringArray examples;
+        std::map<juce::String, int> kinds;
+        auto note = [&examples, &kinds] (const juce::String& what)
+        {
+            const auto kind = what.upToFirstOccurrenceOf (":", false, false);
+            if (kinds[kind]++ < 8 && juce::SystemStats::getEnvironmentVariable ("SS_AUDIT_SHOW", {}).isNotEmpty()) examples.add (what);
+            else if (examples.size() < 12 && juce::SystemStats::getEnvironmentVariable ("SS_AUDIT_SHOW", {}).isEmpty()) examples.add (what);
+        };
+        int g = 0;
+        for (int genre = 0; genre < ss::numGenres; ++genre)
+            for (auto* st : ss::stylesFor ((ss::Genre) genre))
+                for (int pass = 0; pass < 3; ++pass)
+                {
+                    ++g;
+                    ss::SongBrief brief;
+                    brief.genre = (ss::Genre) genre;
+                    brief.styleId = st->id;
+                    brief.key = pass == 0 ? (g * 5) % 12 : 12 + (g * 7) % 12;     // a major key, a minor key
+                    const auto plan = ss::planParts (brief, {}, (juce::uint32) (g + 1));
+                    auto arr = ss::makeArrangement (plan, parts, {}, ss::SongShape::full);
+                    if (pass == 2)
+                    {
+                        // chords you pick: one from the key, one from outside it (a bVII, a major II), one with a 7th
+                        const int tonic = plan.tonic();
+                        const bool flats = ss::keyUsesFlats (plan.key);
+                        ss::setSectionChord (arr, plan, 0, 0, ss::pitchName ((tonic + 10) % 12, flats));
+                        if (arr.sections.size() > 1) ss::setSectionChord (arr, plan, 1, 1, ss::pitchName ((tonic + 2) % 12, flats));
+                        if (arr.sections.size() > 2) ss::setSectionChord (arr, plan, 2, 0, ss::pitchName ((tonic + 5) % 12, flats) + "maj7");
+                        if (arr.sections.size() > 2 && juce::SystemStats::getEnvironmentVariable ("SS_AUDIT_NOMID", {}).isEmpty()) ss::setBeatChord (arr, plan, 2, 2, ss::pitchName ((tonic + 7) % 12, flats) + "7");
+                    }
+                    ++songs;
+                    double offset = 0.0;
+                    for (int si = 0; si < (int) arr.sections.size(); ++si)
+                    {
+                        const auto& sec = arr.sections[(size_t) si];
+                        const auto byBeat = ss::chordsByBeat (plan, sec);
+                        auto chordAt = [&byBeat] (double beat) { return byBeat[(size_t) juce::jlimit (0, (int) byBeat.size() - 1, (int) std::floor (beat + 1.0e-6))]; };
+                        for (auto& part : parts)
+                        {
+                            if (part.type == ss::PartType::drums) continue;
+                            const auto notes = ss::sectionNotes (plan, arr, si, part, gm, nullptr);
+                            for (auto& n : notes)
+                            {
+                                if (n.start >= sec.bars * 4.0 - 1.0e-6) continue;
+                                const auto c = chordAt (n.start);
+                                const auto pcs = c.pitchClasses();
+                                const bool tone = std::find (pcs.begin(), pcs.end(), n.note % 12) != pcs.end();
+                                const auto where = st->id + " " + ss::keyName (plan.key) + " " + sec.name + " beat " + juce::String (n.start, 2) + " over " + c.name;
+                                if (part.type == ss::PartType::chords || part.type == ss::PartType::pad)
+                                {
+                                    ++chordNotes;
+                                    // (a gospel walk-up: on the last 8th of a bar, the next chord a half step lower)
+                                    const double inBar = n.start - std::floor (n.start / 4.0 + 1.0e-9) * 4.0;
+                                    const auto next = chordAt (std::floor (n.start / 4.0 + 1.0e-9) * 4.0 + 4.0);
+                                    const auto nextPcs = next.pitchClasses();
+                                    const bool walkUp = inBar >= 3.4 && std::find (nextPcs.begin(), nextPcs.end(), (n.note + 1) % 12) != nextPcs.end();
+                                    if (walkUp) ++walkUps;
+                                    else if (! tone) { ++chordWrong; note (part.role + ": " + ss::pitchName (n.note % 12, false) + " in " + where); }
+                                }
+                                else if (part.type == ss::PartType::bass)
+                                {
+                                    // a chord's first beat (a bar, or a chord you put in mid-bar): the bass is on its notes
+                                    const int b = juce::roundToInt (n.start);
+                                    const bool changeHere = std::abs (n.start - b) < 1.0e-6 && (b % 4 == 0 || sec.beatChords.count (b) > 0);
+                                    if (! changeHere) continue;
+                                    ++bassStarts;
+                                    if (n.note % 12 == c.root % 12) ++bassRoot;
+                                    if (! tone) { ++bassWrong; note ("Bass: " + ss::pitchName (n.note % 12, false) + " in " + where); }
+                                }
+                                else if (part.type == ss::PartType::hook)
+                                {
+                                    ++leadNotes;
+                                    if (! tone && ! inKey (n.note, plan.key)) { ++leadOut; note ("Lead: " + ss::pitchName (n.note % 12, false) + " in " + where); }
+                                }
+                            }
+                        }
+                        offset += sec.bars * 4.0;
+                    }
+                    // PLAY plays what's dragged: the same notes, part by part (not the drums: their sounds differ by kit)
+                    const auto sketch = ss::sketchOfSong (plan, arr, parts);
+                    const auto dragged = ss::arrangeParts (plan, arr, parts, gm);
+                    for (size_t pi = 0; pi < parts.size() && pi < dragged.size(); ++pi)
+                    {
+                        if (parts[pi].type == ss::PartType::drums) continue;
+                        std::multiset<std::pair<long, int>> a, b;
+                        for (auto& n : sketch.notes) if (n.part == (int) pi) a.insert ({ std::lround (n.start * 480.0), n.note });
+                        for (auto* ev : dragged[pi].notes) if (ev->message.isNoteOn()) b.insert ({ std::lround (ev->message.getTimeStamp()), ev->message.getNoteNumber() });
+                        if (a != b) { ++playMismatch; note ("PLAY vs drag differ: " + parts[pi].role + " in " + st->id + " " + ss::keyName (plan.key)); }
+                    }
+                }
+        std::cout << "  audit: " << songs << " songs; chords and pads " << chordWrong << " of " << chordNotes << " notes off the chord; bass "
+                  << bassWrong << " of " << bassStarts << " chord starts off the chord (" << (100 * bassRoot / juce::jmax (1, bassStarts)) << "% on the root); lead "
+                  << leadOut << " of " << leadNotes << " out of key and off the chord; PLAY vs drag " << playMismatch << "; gospel walk-ups " << walkUps << "\n";
+        for (auto& e : examples) std::cout << "    " << e << "\n";
+        check (chordWrong == 0, "every chord and pad note is a note of the chord sounding (" + juce::String (chordWrong) + " of " + juce::String (chordNotes) + " off)");
+        check (bassWrong == 0, "the bass starts every chord on one of its notes (" + juce::String (bassWrong) + " of " + juce::String (bassStarts) + " off)");
+        check (leadOut == 0, "the melody stays in the key or on the chord (" + juce::String (leadOut) + " of " + juce::String (leadNotes) + " out)");
+        check (playMismatch == 0, "what PLAY plays is what's dragged into the DAW, note for note");
+        // every chord in the menus spells the right notes (C as the root)
+        const std::vector<std::pair<const char*, std::vector<int>>> spelled {
+            { "", { 0, 4, 7 } }, { "m", { 0, 3, 7 } }, { "7", { 0, 4, 7, 10 } }, { "maj7", { 0, 4, 7, 11 } }, { "m7", { 0, 3, 7, 10 } },
+            { "sus2", { 0, 2, 7 } }, { "sus4", { 0, 5, 7 } }, { "dim", { 0, 3, 6 } }, { "aug", { 0, 4, 8 } }, { "6", { 0, 4, 7, 9 } },
+            { "9", { 0, 2, 4, 7, 10 } }, { "m9", { 0, 2, 3, 7, 10 } }, { "maj9", { 0, 2, 4, 7, 11 } }, { "add9", { 0, 2, 4, 7 } } };
+        juce::StringArray wrongNames;
+        for (int root = 0; root < 12; ++root)
+            for (auto& [suffix, want] : spelled)
+                for (bool flats : { false, true })
+                {
+                    const auto name = ss::pitchName (root, flats) + suffix;
+                    const auto c = ss::chordFromName (name);
+                    std::vector<int> got;
+                    if (c.has_value()) for (auto pc : c->pitchClasses()) got.push_back (((pc - root) % 12 + 12) % 12);
+                    std::sort (got.begin(), got.end());
+                    if (! c.has_value() || got != want || c->name != name) wrongNames.add (name);
+                }
+        check (wrongNames.isEmpty(), "every chord in the menus (12 roots, 14 kinds, sharps and flats) spells its notes and keeps its name"
+                                     + (wrongNames.isEmpty() ? juce::String() : ": " + wrongNames.joinIntoString (", ")));
+    }
+
     void testBuildingTools()
     {
         section ("The piano roll's building tools");
@@ -4083,6 +4223,7 @@ int main (int argc, char** argv)
     testSketch();
     testKeyboard();
     testFollowChord();
+    testHarmonyAudit();
     testTransport();
     testPatterns();
     testPatternEditor();

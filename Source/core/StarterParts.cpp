@@ -344,8 +344,9 @@ namespace ss
                     {
                         w.chord (v, b, barTicks - 2 * tick16, 84);
                         w.chord (v, stepTick (bar, 10, swing), 2 * tick16, 90);
-                        // a walk-up into the next chord: the next chord a half step lower, on the last 16th
-                        if (bar % 2 == 1)
+                        // a walk-up into the next chord: the next chord a half step lower, on the last 16th (not in the last
+                        // bar: what comes after it is the next section's, which this part can't know)
+                        if (bar % 2 == 1 && bar + 1 < p.bars)
                         {
                             auto walk = voice (p.chords[(size_t) ((bar + 1) % p.bars)], v, 55, 77, 4);
                             for (auto& n : walk) --n;
@@ -495,7 +496,17 @@ namespace ss
                     const auto& c = p.chords[(size_t) bar];
                     const bool strong = step % 8 == 0;
                     if (style == "riff")
-                        note = fold (noteIn (c.root, low) + (i % 3 == 2 ? 7 : i % 3 == 1 ? (p.minor() ? 3 : 5) : 0));
+                    {
+                        // root, a 3rd or 4th up, the 5th: the middle one stays in the key (else it's the chord's own 3rd)
+                        int up = i % 3 == 2 ? 7 : i % 3 == 1 ? (p.minor() ? 3 : 5) : 0;
+                        if (i % 3 == 1)
+                        {
+                            const auto key = scaleOf (p, false);
+                            if (std::find (key.begin(), key.end(), mod12 (c.root + up)) == key.end())
+                                up = c.intervals.size() >= 2 ? c.intervals[1] : 4;
+                        }
+                        note = fold (noteIn (c.root, low) + up);
+                    }
                     else if (strong || i == 0)
                         note = fold (nearestChordTone (c, stepScale (note, moves[i])));
                     else

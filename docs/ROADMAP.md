@@ -667,6 +667,16 @@ Built in steps, each one a build the owner can try:
     beat rename the strip there (`chordFromNotes`: exact pitch classes, the bass as the root first, then the
     plainest name; `setBeatChord`, without moving any notes).
   - Every key on the keyboard has its name (C's and the key note bold).
+- **The harmony audit** *(1.16.0; the owner: "might as well audit and make sure all the notes and chords are playing
+  correctly")*: `testHarmonyAudit` plays every style (50) in a major key, a minor key, and with chords you pick (a
+  bVII, a major II, a maj7, a dominant 7 put in mid-bar), and checks every chord and pad note is a note of the chord
+  sounding, the bass starts each chord on one of its notes, the melody stays in the key or on the chord, and PLAY's
+  notes are the dragged MIDI's; and that every menu chord (12 roots x 14 kinds, sharps and flats) spells its notes.
+  What it found and fixed: Song Savant's parts ignored mid-bar chords (now `suggestedNotes` splits notes held across
+  one and follows it beat by beat); the rock riff's middle note could leave the key (now the chord's 3rd then);
+  the gospel organ's walk-up in a section's last bar led into the section's own first chord, not what comes next
+  (now none there). Walk-ups elsewhere (the next chord a half step lower on the last 16th) are kept, on purpose.
+  Result: 0 wrong notes in about 97,000 chord / pad notes, 7,000 bass chord starts and 37,000 melody notes.
 - **M / S on each track and LOOP on ARRANGE** *(1.15.0; the owner: "in each track can we add a solo and mute button",
   and "a loop option that allows me to move markers on the timeline and loop a section for playback")*: M and S sit
   at the right of each part's name (`ArrangementGrid::muteArea / soloArea`, `onMute / onSolo`); the roles are in

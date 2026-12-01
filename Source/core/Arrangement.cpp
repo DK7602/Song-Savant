@@ -1,4 +1,5 @@
 #include "Arrangement.h"
+#include "PatternEdit.h"
 #include "KitMap.h"
 #include "GrooveGrabberLink.h"
 #include "DrumLanes.h"
@@ -589,7 +590,37 @@ namespace ss
             const auto mode = s.modeFor (part.role);
             applyDrumMode (sp.guide.groove, mode.isNotEmpty() ? mode : juce::String ("groove"));
         }
-        return notesFromSequence (makePart (sp, part.type, drums, part.instrument));
+        auto notes = notesFromSequence (makePart (sp, part.type, drums, part.instrument));
+        if (part.type == PartType::drums || s.beatChords.empty()) return notes;
+        // chords you put in mid-bar: what's held across one is split there, and from there it plays that chord
+        const auto byBeat = chordsByBeat (plan, s);
+        std::vector<PatternNote> split;
+        for (auto n : notes)
+        {
+            const double end = n.start + n.length;
+            for (auto& [beat, name] : s.beatChords)
+            {
+                juce::ignoreUnused (name);
+                if (n.start < beat - 1.0e-6 && end > beat + 1.0e-6)
+                {
+                    auto rest = n;
+                    rest.start = beat;
+                    rest.length = end - beat;
+                    n.length = beat - n.start;
+                    split.push_back (n);
+                    n = rest;
+                }
+            }
+            split.push_back (n);
+        }
+        sortNotes (split);
+        for (int beat = 0; beat < (int) byBeat.size(); ++beat)
+        {
+            const auto& barChord = sp.chords[(size_t) juce::jlimit (0, (int) sp.chords.size() - 1, beat / 4)];
+            if (byBeat[(size_t) beat].name != barChord.name)
+                split = followChord (split, beat, beat + 1.0, barChord, byBeat[(size_t) beat], plan.key);
+        }
+        return split;
     }
 
     std::vector<PatternNote> sectionNotes (const PartsPlan& plan, const Arrangement& a, int section, const ArrangementPart& part,
