@@ -667,6 +667,12 @@ Built in steps, each one a build the owner can try:
     beat rename the strip there (`chordFromNotes`: exact pitch classes, the bass as the root first, then the
     plainest name; `setBeatChord`, without moving any notes).
   - Every key on the keyboard has its name (C's and the key note bold).
+- **GHOSTS: light up one part** *(1.18.0; the owner: "if I right click GHOSTS it pops up a menu to highlight a part ...
+  those ghost notes have a glow ... to narrow down a part for building a bassline")*: `PillButton::onRightClick`
+  (a right-click does that instead of clicking); the menu: every part alike, one part to light up (from the other
+  melodic parts; "nothing here" when it has no notes in the section), hide / show. The page's `ghostFocus` (kept
+  while the page is open): that part's ghosts drawn last with a glow, a brighter edge and their note names; the
+  others fainter. The title line says which part is lit.
 - **The piano roll's LOOP and mouse** *(1.17.0; the owner: "a loop option in the individual events too ... left click
   draw and right click select ... instead of a sight for draw keep it an arrow, the point clicked is where the note
   starts ... notes should be able to be expanded from either side")*: LOOP (the page's `looping`, `loopFrom / loopTo`,

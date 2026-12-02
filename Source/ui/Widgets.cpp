@@ -9,6 +9,18 @@ namespace ss::ui
         setMouseCursor (juce::MouseCursor::PointingHandCursor);
     }
 
+    void PillButton::mouseDown (const juce::MouseEvent& e)
+    {
+        if (onRightClick && e.mods.isPopupMenu()) { onRightClick(); return; }
+        juce::Button::mouseDown (e);
+    }
+
+    void PillButton::mouseUp (const juce::MouseEvent& e)
+    {
+        if (onRightClick && e.mods.isPopupMenu()) return;
+        juce::Button::mouseUp (e);
+    }
+
     void PillButton::paintButton (juce::Graphics& g, bool over, bool down)
     {
         const auto& p = pal();

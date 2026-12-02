@@ -167,15 +167,44 @@ namespace ss::ui
                 g.reduceClipRegion (notes.toNearestInt());
                 // the other parts, faint
                 if (page.ghosts)
-                    for (size_t i = 0; i < page.ghostNotes.size() && i < page.ghostColours.size(); ++i)
-                    {
-                        const auto r = noteRect (page.ghostNotes[i]);
-                        if (! r.intersects (notes)) continue;
-                        g.setColour (page.ghostColours[i].withAlpha (0.12f));
-                        g.fillRoundedRectangle (r, 3.0f);
-                        g.setColour (page.ghostColours[i].withAlpha (0.45f));
-                        g.drawRoundedRectangle (r, 3.0f, 1.0f);
-                    }
+                {
+                    const bool focus = page.ghostFocus.isNotEmpty() && page.ghostFocus != page.role;
+                    for (int pass = 0; pass < 2; ++pass)              // (the lit part on top)
+                        for (size_t i = 0; i < page.ghostNotes.size() && i < page.ghostColours.size() && i < page.ghostRoles.size(); ++i)
+                        {
+                            const bool lit = focus && page.ghostRoles[i] == page.ghostFocus;
+                            if ((pass == 1) != lit) continue;
+                            const auto r = noteRect (page.ghostNotes[i]);
+                            if (! r.intersects (notes)) continue;
+                            const auto c = page.ghostColours[i];
+                            if (lit)
+                            {
+                                // GHOSTS' lit part: a glow round each note, and its name
+                                for (int k = 3; k >= 1; --k)
+                                {
+                                    g.setColour (c.brighter (0.4f).withAlpha (0.10f * (float) (4 - k)));
+                                    g.fillRoundedRectangle (r.expanded ((float) k * 1.6f), 3.0f + (float) k);
+                                }
+                                g.setColour (c.withAlpha (0.42f));
+                                g.fillRoundedRectangle (r, 3.0f);
+                                g.setColour (c.brighter (0.7f));
+                                g.drawRoundedRectangle (r, 3.0f, 1.5f);
+                                if (r.getWidth() > 30.0f && rowH >= 12.0f && ! drumRows)
+                                {
+                                    g.setColour (c.brighter (0.9f));
+                                    g.setFont (sans (juce::jmin (10.5f, rowH - 3.0f), true));
+                                    g.drawText (noteName (page.ghostNotes[i].note), r.reduced (4.0f, 0.0f), juce::Justification::centredLeft, false);
+                                }
+                            }
+                            else
+                            {
+                                g.setColour (c.withAlpha (focus ? 0.05f : 0.12f));
+                                g.fillRoundedRectangle (r, 3.0f);
+                                g.setColour (c.withAlpha (focus ? 0.18f : 0.45f));
+                                g.drawRoundedRectangle (r, 3.0f, 1.0f);
+                            }
+                        }
+                }
                 // the notes
                 for (auto& e : page.editor.notes())
                 {
@@ -866,7 +895,8 @@ namespace ss::ui
         zoomInBtn.setTooltip ("Closer in (or Ctrl + mouse wheel)");
         zoomOutBtn.onClick = [this] { grid->zoom (1.0 / 1.4, grid->zoomCentre()); };
         zoomInBtn.onClick = [this] { grid->zoom (1.4, grid->zoomCentre()); };
-        ghostsBtn.setTooltip ("Show the other parts faintly behind yours");
+        ghostsBtn.setTooltip ("Show the other parts faintly behind yours  |  right-click: light up one part (Lead, Strings...)");
+        ghostsBtn.onRightClick = [this] { showGhostMenu(); };
         ghostsBtn.onClick = [this] { ghosts = ! ghosts; updateButtons(); grid->repaint(); };
         aloneBtn.setTooltip ("Hear this part on its own");
         bandBtn.setTooltip ("Hear it with the other parts in this section");
@@ -1125,6 +1155,7 @@ namespace ss::ui
     {
         ghostNotes.clear();
         ghostColours.clear();
+        ghostRoles.clear();
         for (auto& p : parts)
         {
             if (p.role == role || ! melodic (p) || isDrums()) continue;
@@ -1133,8 +1164,55 @@ namespace ss::ui
             {
                 ghostNotes.push_back (n);
                 ghostColours.push_back (c);
+                ghostRoles.push_back (p.role);
             }
         }
+    }
+
+    int PianoRollPage::ghostNotesOf (const juce::String& r) const
+    {
+        int n = 0;
+        for (auto& x : ghostRoles) if (x == r) ++n;
+        return n;
+    }
+
+    void PianoRollPage::setGhostFocus (const juce::String& r)
+    {
+        ghostFocus = r;
+        if (r.isNotEmpty()) ghosts = true;
+        updateButtons();
+        grid->repaint();
+        repaint (titleArea.getSmallestIntegerContainer());
+    }
+
+    void PianoRollPage::showGhostMenu()
+    {
+        juce::PopupMenu m;
+        m.addSectionHeader ("GHOSTS: THE OTHER PARTS BEHIND YOURS");
+        m.addItem (1, "Every part alike", true, ghosts && ghostFocus.isEmpty());
+        juce::StringArray roles;
+        for (auto& p : parts)
+            if (p.role != role && melodic (p) && ! isDrums())
+                roles.add (p.role);
+        if (! roles.isEmpty())
+        {
+            m.addSectionHeader ("LIGHT UP ONE PART");
+            for (int i = 0; i < roles.size(); ++i)
+            {
+                const int count = ghostNotesOf (roles[i]);
+                m.addItem (10 + i, roles[i] + (count == 0 ? "  (nothing here)" : juce::String()), true, ghosts && ghostFocus == roles[i]);
+            }
+        }
+        m.addSeparator();
+        m.addItem (2, ghosts ? "Hide the ghosts" : "Show the ghosts");
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&ghostsBtn),
+                         [safe = juce::Component::SafePointer<PianoRollPage> (this), roles] (int r)
+        {
+            if (safe == nullptr || r <= 0) return;
+            if (r == 1) { safe->ghosts = true; safe->setGhostFocus ({}); }
+            else if (r == 2) { safe->ghosts = ! safe->ghosts; safe->updateButtons(); safe->grid->repaint(); }
+            else if (r - 10 < roles.size()) safe->setGhostFocus (roles[r - 10]);
+        });
     }
 
     void PianoRollPage::preview (int note)
@@ -2153,7 +2231,8 @@ namespace ss::ui
         g.setFont (sans (12.5f));
         const bool mine = proc.song.isMine (section, role);
         g.drawText ("bars " + where.joinIntoString (", ") + "  |  " + keyName (plan.key) + "  |  " + juce::String (juce::roundToInt (plan.bpm)) + " BPM  |  "
-                        + (mine ? juce::String ("your pattern") : juce::String ("Song Savant's suggestion: change anything to make it yours")),
+                        + (mine ? juce::String ("your pattern") : juce::String ("Song Savant's suggestion: change anything to make it yours"))
+                        + (ghosts && ghostFocus.isNotEmpty() && ghostFocus != role ? "  |  ghosts: " + ghostFocus + " lit up" : juce::String()),
                     t, juce::Justification::centredLeft, true);
 
         // the building tools

@@ -3402,6 +3402,14 @@ namespace
                         roll.togglePlay();
                         check (proc.isSketchPlaying (SongSavantProcessor::SketchMode::section), "play: the section, looped");
                         roll.togglePlay();
+                        if (name == "piano-roll-ghosts")
+                        {
+                            // GHOSTS' right-click: light up one part (the keys) behind the bass
+                            const bool has = roll.ghostNotesOf ("Keys") > 0;
+                            roll.setGhostFocus ("Keys");
+                            check (has && roll.getGhostFocus() == "Keys", "GHOSTS' menu: the Keys' ghost notes light up behind the bass ("
+                                   + juce::String (roll.ghostNotesOf ("Keys")) + " notes)");
+                        }
                         if (name == "piano-roll-chords")
                         {
                             // a chord picked along the top: your notes there follow it (this part's, and your other parts')
@@ -4178,6 +4186,7 @@ namespace
         shoot ("piano-roll-drums", false, 1240, 820, 0, {}, "trap 142 BPM in A minor");
         shoot ("piano-roll-keyboard", false, 1240, 820, 0, {}, "warm modern worship like Elevation Worship, 72 BPM in D major");
         shoot ("piano-roll-chords", false, 1240, 820, 0, {}, "warm modern worship like Elevation Worship, 72 BPM in D major");
+        shoot ("piano-roll-ghosts", false, 1240, 820, 0, {}, "warm modern worship like Elevation Worship, 72 BPM in D major");
         shoot ("piano-roll-tools-small", false, 1060, 780, 0, {}, "warm modern worship like Elevation Worship, 72 BPM in D major");
         shoot ("arrange-yours", false, 1240, 820, 0, {}, "warm modern worship like Elevation Worship, 72 BPM in D major");
         shoot ("song-yours", false, 1240, 820, 0, {}, "warm modern worship like Elevation Worship, 72 BPM in D major");

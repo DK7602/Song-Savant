@@ -71,6 +71,11 @@ namespace ss::ui
         void setStepCursor (double beat);
         // The playhead: where PLAY and RECORD start and Ctrl+V pastes. Shown when stopped too; click or drag the row
         // along the very top (over the chords) to move it. Moving it while playing plays from there.
+        // GHOSTS' right-click menu: light up one part's ghost notes (the others fade back), or every part alike
+        void showGhostMenu();
+        void setGhostFocus (const juce::String& role);
+        const juce::String& getGhostFocus() const            { return ghostFocus; }
+        int ghostNotesOf (const juce::String& role) const;   // (the tests) how many ghost notes that part has here
         void setCue (double beat);
         double getCue() const                                { return cue; }
         double sectionStart() const;                         // where the open section starts in the song (beats)
@@ -150,6 +155,8 @@ namespace ss::ui
         void followChords (const std::vector<Chord>& before);   // your notes follow the chords that changed
         std::vector<PatternNote> ghostNotes;
         std::vector<juce::Colour> ghostColours;
+        std::vector<juce::String> ghostRoles;
+        juce::String ghostFocus;                         // the part lit up among the ghosts ("" every part alike)
         DrumNotes kit;                                   // the drum card's own notes (its drum map, or Groove Grabber's pads)
         juce::String status;                             // what just happened (a dropped file), shown for a moment
         bool dropHover = false;

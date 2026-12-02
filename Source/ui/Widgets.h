@@ -15,6 +15,9 @@ namespace ss::ui
         void paintButton (juce::Graphics&, bool over, bool down) override;
         Style style;
         float textHeight = 0.0f;     // 0: from the button's height (a small button can ask for bigger words)
+        std::function<void()> onRightClick;    // set: a right-click does this instead of clicking the button
+        void mouseDown (const juce::MouseEvent&) override;
+        void mouseUp (const juce::MouseEvent&) override;
     };
 
     // The sun / moon button that switches between the light and dark themes
