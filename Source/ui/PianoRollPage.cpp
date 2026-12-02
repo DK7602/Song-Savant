@@ -168,11 +168,12 @@ namespace ss::ui
                 // the other parts, faint
                 if (page.ghosts)
                 {
-                    const bool focus = page.ghostFocus.isNotEmpty() && page.ghostFocus != page.role;
+                    bool focus = false;
+                    for (auto& f : page.ghostFocus) focus = focus || f != page.role;
                     for (int pass = 0; pass < 2; ++pass)              // (the lit part on top)
                         for (size_t i = 0; i < page.ghostNotes.size() && i < page.ghostColours.size() && i < page.ghostRoles.size(); ++i)
                         {
-                            const bool lit = focus && page.ghostRoles[i] == page.ghostFocus;
+                            const bool lit = focus && page.ghostFocus.contains (page.ghostRoles[i]);
                             if ((pass == 1) != lit) continue;
                             const auto r = noteRect (page.ghostNotes[i]);
                             if (! r.intersects (notes)) continue;
@@ -1178,8 +1179,17 @@ namespace ss::ui
 
     void PianoRollPage::setGhostFocus (const juce::String& r)
     {
-        ghostFocus = r;
-        if (r.isNotEmpty()) ghosts = true;
+        ghostFocus.clear();
+        if (r.isNotEmpty()) { ghostFocus.add (r); ghosts = true; }
+        updateButtons();
+        grid->repaint();
+        repaint (titleArea.getSmallestIntegerContainer());
+    }
+
+    void PianoRollPage::toggleGhostFocus (const juce::String& r)
+    {
+        if (ghostFocus.contains (r)) ghostFocus.removeString (r);
+        else { ghostFocus.add (r); ghosts = true; }
         updateButtons();
         grid->repaint();
         repaint (titleArea.getSmallestIntegerContainer());
@@ -1196,11 +1206,11 @@ namespace ss::ui
                 roles.add (p.role);
         if (! roles.isEmpty())
         {
-            m.addSectionHeader ("LIGHT UP ONE PART");
+            m.addSectionHeader ("LIGHT UP (TICK ONE OR MORE)");
             for (int i = 0; i < roles.size(); ++i)
             {
                 const int count = ghostNotesOf (roles[i]);
-                m.addItem (10 + i, roles[i] + (count == 0 ? "  (nothing here)" : juce::String()), true, ghosts && ghostFocus == roles[i]);
+                m.addItem (10 + i, roles[i] + (count == 0 ? "  (nothing here)" : juce::String()), true, ghosts && ghostFocus.contains (roles[i]));
             }
         }
         m.addSeparator();
@@ -1211,7 +1221,12 @@ namespace ss::ui
             if (safe == nullptr || r <= 0) return;
             if (r == 1) { safe->ghosts = true; safe->setGhostFocus ({}); }
             else if (r == 2) { safe->ghosts = ! safe->ghosts; safe->updateButtons(); safe->grid->repaint(); }
-            else if (r - 10 < roles.size()) safe->setGhostFocus (roles[r - 10]);
+            else if (r - 10 < roles.size())
+            {
+                // a part ticked (or unticked): the menu again, to tick another
+                safe->toggleGhostFocus (roles[r - 10]);
+                safe->showGhostMenu();
+            }
         });
     }
 
@@ -2232,7 +2247,7 @@ namespace ss::ui
         const bool mine = proc.song.isMine (section, role);
         g.drawText ("bars " + where.joinIntoString (", ") + "  |  " + keyName (plan.key) + "  |  " + juce::String (juce::roundToInt (plan.bpm)) + " BPM  |  "
                         + (mine ? juce::String ("your pattern") : juce::String ("Song Savant's suggestion: change anything to make it yours"))
-                        + (ghosts && ghostFocus.isNotEmpty() && ghostFocus != role ? "  |  ghosts: " + ghostFocus + " lit up" : juce::String()),
+                        + (ghosts && ! ghostFocus.isEmpty() ? "  |  ghosts: " + ghostFocus.joinIntoString (", ") + " lit up" : juce::String()),
                     t, juce::Justification::centredLeft, true);
 
         // the building tools

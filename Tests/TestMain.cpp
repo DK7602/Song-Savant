@@ -3407,8 +3407,13 @@ namespace
                             // GHOSTS' right-click: light up one part (the keys) behind the bass
                             const bool has = roll.ghostNotesOf ("Keys") > 0;
                             roll.setGhostFocus ("Keys");
-                            check (has && roll.getGhostFocus() == "Keys", "GHOSTS' menu: the Keys' ghost notes light up behind the bass ("
-                                   + juce::String (roll.ghostNotesOf ("Keys")) + " notes)");
+                            roll.toggleGhostFocus ("Lead");                      // and the lead too
+                            const bool two = roll.getGhostFocus() == juce::StringArray ({ "Keys", "Lead" });
+                            roll.toggleGhostFocus ("Lead");
+                            const bool backToOne = roll.getGhostFocus() == juce::StringArray ({ "Keys" });
+                            roll.toggleGhostFocus ("Lead");
+                            check (has && two && backToOne, "GHOSTS' menu: the Keys' and the Lead's ghost notes light up behind the bass (ticked one by one; "
+                                   "unticking one leaves the other)");
                         }
                         if (name == "piano-roll-chords")
                         {
