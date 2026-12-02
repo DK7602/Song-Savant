@@ -312,7 +312,7 @@ The piano roll is where you change a part note by note, or write your own from a
 | DRAW / SELECT / ERASE | What a click does (see below) |
 | SNAP | What notes line up to: a bar, 1/2, a beat, 1/8, 1/16, 1/32, triplets, or off |
 | - / + | Zoom out and in (or Ctrl + mouse wheel) |
-| GHOSTS | Shows the other parts' notes faintly behind yours, so you see how they fit. **Right-click it** to light up parts (Lead, Strings, Keys...): tick one or more (each click ticks or unticks one, and the menu stays open for the next); their ghost notes glow, with their names, and the others fade back, handy for writing a bass line under the keys and pad, say. **Every part alike** puts them back; the line under the title says which parts are lit |
+| GHOSTS | Shows the other parts' notes faintly behind yours, so you see how they fit. **Right-click it** to light up parts (Lead, Strings, Keys...): tick one or more (each click ticks or unticks one, and the menu stays open for the next); their ghost notes glow, with their names, and the others fade back, handy for writing a bass line under the keys and pad, say. **Every part alike** puts them back; the line under the title says which parts are lit. Your own notes are always the brightest, with a dark edge, so they stand out from any ghosts behind them. Each part has its own colour (the same on ARRANGE, the SONG cards and here): a part whose usual colour another part already has (a second pad, a sample beside a pad) gets a colour of its own |
 | Record (red dot) | RECORD from your MIDI keyboard: see **Playing and recording with a MIDI keyboard** |
 | Play (gold) | Plays this section, looped. Space does too. |
 | STEP INPUT | Your MIDI keyboard puts notes in one step at a time, at a blue cursor |

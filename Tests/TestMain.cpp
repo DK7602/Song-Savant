@@ -3415,6 +3415,16 @@ namespace
                             check (has && two && backToOne, "GHOSTS' menu: the Keys' and the Lead's ghost notes light up behind the bass (ticked one by one; "
                                    "unticking one leaves the other)");
                         }
+                        if (name == "piano-roll-ghosts")
+                        {
+                            // each part its own colour: two pads, two keys, strings
+                            using K = ss::Kind;
+                            const auto cs = ss::ui::partColours ({ K::drums, K::bass, K::keys, K::pad, K::pad, K::strings, K::keys, K::lead });
+                            bool distinct = true;
+                            for (size_t a = 0; a < cs.size(); ++a) for (size_t b = a + 1; b < cs.size(); ++b) distinct = distinct && cs[a] != cs[b];
+                            check (distinct && cs[3] == ss::ui::kindColour (K::pad) && cs[2] == ss::ui::kindColour (K::keys),
+                                   "every part its own colour: a second pad, the strings and a second keys get spare colours; the first keep theirs");
+                        }
                         if (name == "piano-roll-chords")
                         {
                             // a chord picked along the top: your notes there follow it (this part's, and your other parts')

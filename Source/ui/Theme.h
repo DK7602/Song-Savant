@@ -40,6 +40,9 @@ namespace ss::ui
     juce::Font serif (float height, bool bold = false);   // headings
 
     juce::Colour kindColour (Kind);                         // each kind of sound's colour (gold keys, blue bass...)
+    // A colour for each part of a palette (their kinds, in order): its kind's own colour, unless a part before it has
+    // that colour already (a pad and a sample, two keys...): then the next spare one, so no two parts look alike
+    std::vector<juce::Colour> partColours (const std::vector<Kind>&);
     void drawKindIcon (juce::Graphics&, Kind, juce::Rectangle<float>, juce::Colour);   // a simple line drawing
 
     juce::Image owlImage();

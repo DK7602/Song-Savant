@@ -15,6 +15,15 @@ namespace ss::ui
             return p.instrument;
         }
 
+        // each part's own colour (no two alike)
+        juce::Colour colourOfPart (const std::vector<ArrangementPart>& parts, size_t index)
+        {
+            std::vector<Kind> kinds;
+            for (auto& p : parts) kinds.push_back (kindForPart (p));
+            const auto colours = partColours (kinds);
+            return index < colours.size() ? colours[index] : kindColour (Kind::other);
+        }
+
         juce::String modeLabel (const ArrangementPart& p, const juce::String& mode)
         {
             if (mode.isEmpty()) return {};
@@ -554,7 +563,7 @@ namespace ss::ui
                 }
             }
             auto row = juce::Rectangle<float> (0.0f, headerH + rowH * (float) p, labelW - 10.0f - 60.0f, rowH);
-            const auto colour = kindColour (kindForPart (part));
+            const auto colour = colourOfPart (*parts, p);
             g.setColour (colour);
             g.fillRoundedRectangle (row.removeFromLeft (4.0f).reduced (0.0f, 6.0f), 2.0f);
             row.removeFromLeft (8.0f);
@@ -630,7 +639,7 @@ namespace ss::ui
                     g.drawRoundedRectangle (cell.reduced (0.5f), 6.0f, 1.0f);
                     continue;
                 }
-                const auto colour = kindColour (kindForPart (part));
+                const auto colour = colourOfPart (*parts, p);
                 g.setColour (colour.withAlpha (modeStrength (mode) * (over ? 1.0f : 0.85f) * (partHeard ((int) p) ? 1.0f : 0.3f)));   // (muted: faint)
                 g.fillRoundedRectangle (cell, 6.0f);
                 if (mode == "build")          // a ramp: the build-up

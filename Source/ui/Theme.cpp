@@ -266,6 +266,22 @@ namespace ss::ui
         return p.muted;
     }
 
+    std::vector<juce::Colour> partColours (const std::vector<Kind>& kinds)
+    {
+        static const juce::uint32 spare[] = { 0xff4db6ac, 0xfff06292, 0xffdce775, 0xffffb74d, 0xff4dd0e1, 0xffb39ddb,
+                                              0xffe57373, 0xffa5d6a7, 0xff90caf9, 0xffbcaaa4, 0xffff8a80, 0xff80cbc4 };
+        std::vector<juce::Colour> out;
+        auto used = [&out] (juce::Colour c) { for (auto& o : out) if (o == c) return true; return false; };
+        size_t next = 0;
+        for (auto k : kinds)
+        {
+            auto c = kindColour (k);
+            while (used (c) && next < std::size (spare)) c = juce::Colour (spare[next++]);
+            out.push_back (c);
+        }
+        return out;
+    }
+
     void drawKindIcon (juce::Graphics& g, Kind k, juce::Rectangle<float> r, juce::Colour c)
     {
         r = r.withSizeKeepingCentre (juce::jmin (r.getWidth(), r.getHeight()), juce::jmin (r.getWidth(), r.getHeight()));

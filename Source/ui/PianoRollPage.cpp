@@ -43,6 +43,16 @@ namespace ss::ui
             return p.instrument;
         }
 
+        // each part's own colour (no two alike), as on ARRANGE
+        juce::Colour colourOfRole (const std::vector<ArrangementPart>& parts, const juce::String& role)
+        {
+            std::vector<Kind> kinds;
+            for (auto& p : parts) kinds.push_back (kindForPart (p));
+            const auto colours = partColours (kinds);
+            for (size_t i = 0; i < parts.size() && i < colours.size(); ++i) if (parts[i].role == role) return colours[i];
+            return kindColour (Kind::other);
+        }
+
         bool editable (const ArrangementPart& p)    { return p.type != PartType::none; }
         bool melodic (const ArrangementPart& p)     { return p.type == PartType::bass || p.type == PartType::chords || p.type == PartType::pad || p.type == PartType::hook; }
 
@@ -161,7 +171,7 @@ namespace ss::ui
             g.drawImageTransformed (bg, juce::AffineTransform::scale (1.0f / bgScale).translated (notes.getX(), notes.getY()));
 
             const double total = page.editor.visibleBars() * 4.0;
-            const auto colour = kindColour (kindForPart (*part));
+            const auto colour = colourOfRole (page.parts, part->role);
             {
                 juce::Graphics::ScopedSaveState clip (g);
                 g.reduceClipRegion (notes.toNearestInt());
@@ -183,12 +193,12 @@ namespace ss::ui
                                 // GHOSTS' lit part: a glow round each note, and its name
                                 for (int k = 3; k >= 1; --k)
                                 {
-                                    g.setColour (c.brighter (0.4f).withAlpha (0.10f * (float) (4 - k)));
+                                    g.setColour (c.brighter (0.4f).withAlpha (0.07f * (float) (4 - k)));
                                     g.fillRoundedRectangle (r.expanded ((float) k * 1.6f), 3.0f + (float) k);
                                 }
-                                g.setColour (c.withAlpha (0.42f));
+                                g.setColour (c.withAlpha (0.3f));
                                 g.fillRoundedRectangle (r, 3.0f);
-                                g.setColour (c.brighter (0.7f));
+                                g.setColour (c.brighter (0.5f).withAlpha (0.85f));
                                 g.drawRoundedRectangle (r, 3.0f, 1.5f);
                                 if (r.getWidth() > 30.0f && rowH >= 12.0f && ! drumRows)
                                 {
@@ -212,11 +222,14 @@ namespace ss::ui
                     if (e.n.start >= total - 1.0e-6) continue;              // past the section's end (kept, not shown)
                     const auto r = noteRect (e.n);
                     if (! r.intersects (notes)) continue;
-                    const float shade = 0.55f + 0.45f * (float) e.n.velocity / 127.0f;
-                    g.setColour ((e.selected ? colour.brighter (0.55f) : colour).withMultipliedBrightness (e.selected ? 1.0f : shade));
+                    // (your notes: bright, with a dark edge, so they stand out from any ghosts behind them)
+                    const float shade = 0.78f + 0.22f * (float) e.n.velocity / 127.0f;
+                    g.setColour (juce::Colour (0xff0b0820).withAlpha (0.9f));
+                    g.drawRoundedRectangle (r.expanded (1.0f), 3.5f, 2.0f);
+                    g.setColour ((e.selected ? colour.brighter (0.55f) : colour.withMultipliedSaturation (1.15f)).withMultipliedBrightness (e.selected ? 1.0f : shade));
                     g.fillRoundedRectangle (r, 3.0f);
-                    g.setColour (e.selected ? juce::Colours::white : colour.brighter (0.6f).withAlpha (0.8f));
-                    g.drawRoundedRectangle (r, 3.0f, e.selected ? 1.6f : 0.8f);
+                    g.setColour (e.selected ? juce::Colours::white : colour.brighter (0.8f));
+                    g.drawRoundedRectangle (r, 3.0f, e.selected ? 1.8f : 1.1f);
                     if (r.getWidth() > 30.0f && rowH >= 12.0f && ! drumRows)
                     {
                         g.setColour (juce::Colour (0xff141040));
@@ -1160,7 +1173,7 @@ namespace ss::ui
         for (auto& p : parts)
         {
             if (p.role == role || ! melodic (p) || isDrums()) continue;
-            const auto c = kindColour (kindForPart (p));
+            const auto c = colourOfRole (parts, p.role);
             for (auto& n : sectionNotes (plan, proc.song.arrangement, section, p, generalMidiDrums(), &proc.song.patterns))
             {
                 ghostNotes.push_back (n);

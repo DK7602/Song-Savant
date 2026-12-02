@@ -674,6 +674,11 @@ Built in steps, each one a build the owner can try:
   while the page is open): that part's ghosts drawn last with a glow, a brighter edge and their note names; the
   others fainter. The title line says which part is lit. 1.18.1 (the owner: "make it so I can select multiple parts"):
   `ghostFocus` is a list; each menu item ticks or unticks a part (`toggleGhostFocus`) and the menu opens again.
+  1.18.2 (the owner: "make the yellow more visible when contrasted with the purple ... pads and sample parts are the
+  same color, can we make each part a different color"): your notes are drawn brighter (velocity shades less) with a
+  dark edge, and the lit ghosts' glow is softer; `ui::partColours` gives each part of a palette its kind's colour
+  unless a part before it has it, then the next spare one; ARRANGE's rows, the piano roll (notes and ghosts) and
+  the SONG cards (`PartCard::setTint`) all use it.
 - **The piano roll's LOOP and mouse** *(1.17.0; the owner: "a loop option in the individual events too ... left click
   draw and right click select ... instead of a sight for draw keep it an arrow, the point clicked is where the note
   starts ... notes should be able to be expanded from either side")*: LOOP (the page's `looping`, `loopFrom / loopTo`,

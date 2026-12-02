@@ -24,6 +24,7 @@ namespace ss::ui
         // EDIT (the piano roll) for the parts it can edit; `mine`: the part is your own (YOUR PART on the card)
         void setEditing (bool canEdit, bool mine);
         void setFavorite (bool f)                   { if (favorite != f) { favorite = f; repaint(); } }   // the heart, filled
+        void setTint (juce::Colour c)               { if (tint != c) { tint = c; repaint(); } }   // the part's own colour (ARRANGE's)
         bool isHeard() const                        { return heard; }
         juce::Rectangle<float> tutorialArea (const juce::String& key) const;   // (the video tutorial: midi, play, edit, heart, lock, prev, next)
         void paint (juce::Graphics&) override;
@@ -39,6 +40,7 @@ namespace ss::ui
         bool isSelected = false, pressedOnMidi = false, dragging = false, heard = false, alone = false, canEdit = false, mine = false, dropHover = false,
              favorite = false;
         juce::String partInfo;                      // the starter part, when the card has one
+        juce::Colour tint;                          // (transparent: its sound's kind's colour)
         juce::Rectangle<float> prevArea, nextArea, lockArea, heartArea, midiArea, playArea, editArea;
     };
 

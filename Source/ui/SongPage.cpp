@@ -97,7 +97,7 @@ namespace ss::ui
 
         // the art: the kind of sound in its colour
         auto art = in.removeFromTop (juce::jmin (in.getHeight() * 0.42f, in.getWidth() * 0.72f));
-        const auto colour = sound != nullptr ? kindColour (sound->kind) : p.dim;
+        const auto colour = sound == nullptr ? p.dim : ! tint.isTransparent() ? tint : kindColour (sound->kind);
         g.setGradientFill (juce::ColourGradient (colour.withAlpha (0.38f), art.getCentreX(), art.getY(), p.bgTop.withAlpha (0.6f), art.getCentreX(), art.getBottom(), false));
         g.fillRoundedRectangle (art, 10.0f);
         if (sound != nullptr) drawKindIcon (g, sound->kind, art.reduced (art.getHeight() * 0.2f), colour.brighter (0.4f));
@@ -816,6 +816,16 @@ namespace ss::ui
         while (cards.size() > n) cards.removeLast();
         while (cards.size() < n) addAndMakeVisible (cards.add (new PartCard()));
         if (pal != nullptr && selectedSlot() == nullptr && ! pal->slots.empty()) selectedRole = pal->slots.front().part.role;
+        // each part's own colour, as on ARRANGE and in the piano roll
+        std::map<juce::String, juce::Colour> tints;
+        if (pal != nullptr)
+        {
+            const auto aparts = arrangementParts (*pal, catalog.get());
+            std::vector<Kind> kinds;
+            for (auto& ap : aparts) kinds.push_back (ap.type == PartType::drums ? Kind::drums : ap.type == PartType::bass ? Kind::bass : ap.instrument);
+            const auto colours = partColours (kinds);
+            for (size_t k = 0; k < aparts.size() && k < colours.size(); ++k) tints[aparts[k].role] = colours[k];
+        }
         for (int i = 0; i < n; ++i)
         {
             auto& slot = pal->slots[(size_t) i];
@@ -831,6 +841,7 @@ namespace ss::ui
                         : mine ? "your own part (from the piano roll, the " + proc.song.arrangement.sections[(size_t) main].patternFor (role) + ")"
                                : describePart (plan, type, drums, snd != nullptr ? snd->kind : slot.part.kinds.front()));
             card->setEditing (type != PartType::none, mine);
+            card->setTint (tints.count (role) > 0 ? tints[role] : juce::Colour());
             card->setFavorite (snd != nullptr && favorites::isFavorite (*snd));
             card->onHeart = [this, i] { toggleFavorite (i); };
             card->onEdit = [this, role] { if (onEditPart) onEditPart (role); };
