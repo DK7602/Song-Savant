@@ -117,6 +117,10 @@ namespace ss
         void quantize (double grid, double amount);            // starts towards the grid: 1 all the way, 0.5 halfway
         void humanize (double timing, int velocity, juce::uint32 seed);   // a little loose: up to `timing` beats, +-velocity
         void legato();                                         // every note (chord) lasts until the next one starts
+        // NATURALIZE (under VELOCITY): how hard each note plays, like a player would: the bar's first beat a little
+        // harder, the other beats a touch harder, what's between them softer, and a little different every time;
+        // around the notes' own average loudness (one step)
+        void naturalize (juce::uint32 seed);
         void moveInKey (int steps, int key);                   // up / down the song's scale (key 0..11 major, 12..23 minor)
         void chop (double piece);                              // long notes cut into pieces about this long
         void flipTime();                                       // back to front

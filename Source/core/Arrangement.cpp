@@ -683,6 +683,22 @@ namespace ss
         return { np };
     }
 
+    NamedPart arrangePartSections (const PartsPlan& plan, const Arrangement& a, const ArrangementPart& part, const DrumNotes& drums,
+                                   const PatternBook* book, const std::vector<int>& sections)
+    {
+        NamedPart np { part.label, {}, part.type == PartType::drums ? drumTag (drums) : juce::String() };
+        int bar = 0;
+        for (int i = 0; i < (int) a.sections.size(); ++i)
+        {
+            if (std::find (sections.begin(), sections.end(), i) != sections.end())
+                np.notes.addSequence (sequenceFromNotes (sectionNotes (plan, a, i, part, drums, book), bar * 4.0), 0.0);
+            bar += a.sections[(size_t) i].bars;
+        }
+        np.notes.sort();
+        np.notes.updateMatchedPairs();
+        return np;
+    }
+
     std::vector<NamedPart> arrangeParts (const PartsPlan& plan, const Arrangement& a, const std::vector<ArrangementPart>& parts,
                                          const DrumNotes& drums, const PatternBook* book)
     {

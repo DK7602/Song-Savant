@@ -8,6 +8,7 @@
 #pragma once
 
 #include "Widgets.h"
+#include <set>
 #include "core/Arrangement.h"
 
 class SongSavantProcessor;
@@ -40,6 +41,12 @@ namespace ss::ui
         void setMix (const juce::StringArray* muted, const juce::StringArray* soloed)   { mutedParts = muted; soloedParts = soloed; repaint(); }
         void setLoop (bool on, double from, double to)            { loopOn = on; loopA = from; loopB = to; repaint(); }
         std::function<void (int part)> onMute, onSolo;
+        // the right button highlights boxes (a click, a drag along them, or a part's name: all its sections); a
+        // highlighted box dragged out takes every highlighted box with it
+        std::set<std::pair<int, int>> picked;                      // (section, part)
+        std::function<void()> onDragPicked;
+        void pickPart (int part);                                  // all the sections the part plays in (again: none)
+        void clearPicked()                                         { if (! picked.empty()) { picked.clear(); repaint(); } }
         std::function<void (double from, double to)> onLoopChange;
         juce::Rectangle<float> muteArea (int part) const;
         juce::Rectangle<float> soloArea (int part) const;
@@ -94,6 +101,7 @@ namespace ss::ui
         bool loopOn = false;
         double loopA = 0.0, loopB = 0.0;
         int loopDrag = 0;                                          // 1: its start, 2: its end
+        bool rightPicking = false, pickValue = true;               // a right-drag highlighting (or un-highlighting) boxes
     };
 
     // "How many bars?": a section's length typed in (its menu's "Type the number of bars..."). Enter keeps it, Escape
@@ -132,6 +140,7 @@ namespace ss::ui
         std::function<void (const juce::String& role, int section)> onEditPattern;   // a box double-clicked
         std::function<void (const juce::String& role, int section, const juce::File&)> onDropPattern;   // a MIDI pattern dropped on a box
         juce::File writeBit (int section, int part);         // one box (section >= 0) or a whole part, as MIDI (also the tests)
+        juce::File writePicked();                            // the highlighted boxes: a track per part, each in its place
         juce::String positionText() const;                   // "Bar 17 of 72  |  Verse  |  0:34 / 2:02" (also the tests)
         const Arrangement& getArrangement() const;
         bool keyPressed (const juce::KeyPress&) override;    // Ctrl+Z / Ctrl+Y

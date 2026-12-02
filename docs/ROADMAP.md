@@ -667,6 +667,25 @@ Built in steps, each one a build the owner can try:
     beat rename the strip there (`chordFromNotes`: exact pitch classes, the bass as the root first, then the
     plainest name; `setBeatChord`, without moving any notes).
   - Every key on the keyboard has its name (C's and the key note bold).
+- **Dragging what you choose, every section a tab, Cubase's note names** *(1.19.0; the owner: on ARRANGE "use the right
+  mouse button to highlight all sections for a part ... all highlighted sections transport to the DAW"; in the piano
+  roll "right click the drag and drop ... check which sections to drag"; "all sections of the part need to show up
+  in the piano roll: I have 2 verses and 2 choruses but only one of each show"; and the bass "in the 1 and 2 octave"
+  that "dropped into Cubase in the 0 and 1 octave")*:
+  - ARRANGE: the right button highlights boxes (`ArrangementGrid::picked`: a click toggles, a right-drag paints the
+    same way, a part's name: all its sections, `pickPart`); a section's menu is now its name's right-click. Dragging a
+    highlighted box drags them all (`writePicked`: a track per part, `arrangePartSections`: each section at its place,
+    the rest silent, the markers). Esc and any change to the sections' order clear them.
+  - The piano roll: the drag tag's right-click (`DragChip::onRightClick`) ticks sections (`dragSections`, kept while
+    the part stays open; Just this one / Every section it plays in); the tag then drags those (`writeChosen`).
+  - The SECTION row has a tab for every section (VERSE 1, VERSE 2...), each opening that section; same-named ones
+    share their notes as before (the tooltip says so). Many tabs shrink to fit.
+  - The notes were always dragged at their pitch; the piano roll named them one octave higher than Cubase (60 was
+    C4). Its keyboard and notes now use Cubase's names (60 = C3), like DRUM MAPS. A test checks the dragged notes are
+    the shown ones.
+  - NATURALIZE (the owner: "a naturalize velocity feature ... under the velocity title"): a small button the grid
+    draws under VELOCITY; `PatternEditor::naturalize`: around the notes' average, the bar's first beat +14, the
+    other beats +6, the 8ths between -3, the rest -9, then +-8 at random (25..127), each click another take, one UNDO.
 - **GHOSTS: light up one part** *(1.18.0; the owner: "if I right click GHOSTS it pops up a menu to highlight a part ...
   those ghost notes have a glow ... to narrow down a part for building a bassline")*: `PillButton::onRightClick`
   (a right-click does that instead of clicking); the menu: every part alike, one part to light up (from the other

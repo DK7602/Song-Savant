@@ -2215,6 +2215,37 @@ namespace
                "a note's left end stretches its start (earlier or later, its end staying put), one UNDO");
     }
 
+    void testNaturalize()
+    {
+        section ("NATURALIZE: how hard each note plays");
+        ss::Pattern p;
+        p.bars = 2;
+        for (int i = 0; i < 32; ++i) p.notes.push_back ({ i * 0.25, 0.2, 36, 100 });   // 16ths, all at 100
+        ss::PatternEditor ed;
+        ed.load (p, 2);
+        ed.naturalize (1);
+        int downbeat = 0, beat = 0, sixteenth = 0, nDown = 0, nBeat = 0, nSix = 0;
+        std::set<int> values;
+        for (auto& e : ed.notes())
+        {
+            values.insert (e.n.velocity);
+            const double inBar = std::fmod (e.n.start, 4.0);
+            if (inBar < 0.01) { downbeat += e.n.velocity; ++nDown; }
+            else if (std::abs (inBar - std::round (inBar)) < 0.01) { beat += e.n.velocity; ++nBeat; }
+            else if (std::abs (std::fmod (inBar, 0.5) - 0.25) < 0.01) { sixteenth += e.n.velocity; ++nSix; }
+        }
+        const auto first = ed.pattern().notes;
+        ed.naturalize (2);
+        const bool another = ed.pattern().notes != first;
+        ed.undo();
+        ed.undo();
+        bool back = true;
+        for (auto& e : ed.notes()) back = back && e.n.velocity == 100;
+        check (values.size() >= 6 && downbeat / juce::jmax (1, nDown) > beat / juce::jmax (1, nBeat) && beat / juce::jmax (1, nBeat) > sixteenth / juce::jmax (1, nSix)
+                   && another && back,
+               "NATURALIZE: no two alike, bar starts harder than beats, beats harder than 16ths; another take each click; UNDO puts them back");
+    }
+
     void testBuildingTools()
     {
         section ("The piano roll's building tools");
@@ -3399,6 +3430,17 @@ namespace
                         pe.selectBox (16.0, 24.0, 20, 70, false);    // bars 5 and 6 selected
                         const auto midi = roll.writeMidi();
                         check (midi.existsAsFile() && midi.getFileName().contains ("Bass - Chorus"), "its drag chip: " + midi.getFileName());
+                        {
+                            // what's dragged is what's shown: every note's pitch the same in the MIDI file
+                            juce::MidiFile mf;
+                            juce::FileInputStream in (midi);
+                            std::multiset<int> inFile, shown;
+                            if (in.openedOk() && mf.readFrom (in))
+                                for (int t = 0; t < mf.getNumTracks(); ++t)
+                                    for (auto* ev : *mf.getTrack (t)) if (ev->message.isNoteOn()) inFile.insert (ev->message.getNoteNumber());
+                            for (auto& n : pe.notes()) if (n.n.start < pe.visibleBars() * 4.0) shown.insert (n.n.note);
+                            check (! shown.empty() && inFile == shown, "the dragged bass has the very notes the piano roll shows (no octave moved)");
+                        }
                         roll.togglePlay();
                         check (proc.isSketchPlaying (SongSavantProcessor::SketchMode::section), "play: the section, looped");
                         roll.togglePlay();
@@ -3566,6 +3608,36 @@ namespace
                                 const bool showsStop = proc.isSketchPlaying (SongSavantProcessor::SketchMode::song) && roll.isPlayingForTests();
                                 roll.togglePlay();
                                 check (showsStop && ! proc.sketch.isPlaying(), "the song playing from ARRANGE: the piano roll shows STOP, and it stops the song");
+                            }
+                            // a tab for every section; the DRAG chip's right-click: some of the sections, each in its place
+                            {
+                                const auto& a = proc.song.arrangement;
+                                const auto tabs = roll.sectionTabNames();
+                                int verses = 0;
+                                for (auto& sx : a.sections) if (sx.name == "Verse") ++verses;
+                                check ((int) tabs.size() == (int) a.sections.size() && (verses < 2 || (tabs.contains ("VERSE 1") && tabs.contains ("VERSE 2"))),
+                                       "the piano roll has a tab for every section (" + tabs.joinIntoString (", ") + ")");
+                                roll.setDragSections ({ 0, 2 });
+                                const auto f = roll.writeChosen();
+                                double end2 = 0.0, start2 = 0.0;
+                                for (int k = 0; k < 2; ++k) start2 += a.sections[(size_t) k].bars * 4.0;
+                                end2 = start2 + a.sections[2].bars * 4.0;
+                                juce::MidiFile mf;
+                                juce::FileInputStream in (f);
+                                bool inside = in.openedOk() && mf.readFrom (in);
+                                const double perBeat = std::abs ((double) mf.getTimeFormat());
+                                int count = 0;
+                                for (int t = 0; inside && t < mf.getNumTracks(); ++t)
+                                    for (auto* ev : *mf.getTrack (t))
+                                        if (ev->message.isNoteOn())
+                                        {
+                                            ++count;
+                                            const double beat = ev->message.getTimeStamp() / perBeat;
+                                            inside = inside && (beat < a.sections[0].bars * 4.0 + 1e-6 || (beat >= start2 - 1e-6 && beat < end2 + 1e-6));
+                                        }
+                                roll.setDragSections ({});
+                                check (f.existsAsFile() && inside && count > 0, "the DRAG chip's sections (the 1st and 3rd): their notes in their places, nothing between ("
+                                       + juce::String (count) + " notes)");
                             }
                             // LOOP in the piano roll: round bars 2 and 3, PLAY from outside it starts at its start
                             {
@@ -3898,6 +3970,21 @@ namespace
                     if (name == "arrange-copy-chords")
                     {
                         // (the picture: Copy its chords to..., open on the first hook, one section ticked)
+                        {
+                            auto& ar = e->getView().getArrange();
+                            ar.refresh();
+                            // the right button highlights a part's sections; dragging one takes them all, each in its place
+                            auto& grid = ar.getGrid();
+                            grid.pickPart (1);
+                            const int picked = (int) grid.picked.size();
+                            int plays = 0;
+                            for (auto& sx : ar.getArrangement().sections) if (sx.modeFor ("Bass").isNotEmpty()) ++plays;
+                            const auto f = ar.writePicked();
+                            const auto back = ss::readMidiFile (f);
+                            grid.pickPart (1);                                   // again: none
+                            check (picked == plays && plays > 0 && f.existsAsFile() && back.has_value() && grid.picked.empty(),
+                                   "ARRANGE: right-click a part's name, all its sections light up (" + juce::String (picked) + "); dragged out together; again: none");
+                        }
                         auto& ar = e->getView().getArrange();
                         ar.resized();
                         ar.copyChords (1, ar.getLocalArea (&ar.getGrid(), juce::Rectangle<int> ((int) ar.getGrid().sectionX (1), 0, 180, 56)));
@@ -4288,6 +4375,7 @@ int main (int argc, char** argv)
     testFollowChord();
     testHarmonyAudit();
     testStretchStart();
+    testNaturalize();
     testTransport();
     testPatterns();
     testPatternEditor();

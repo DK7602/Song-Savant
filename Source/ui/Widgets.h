@@ -87,8 +87,10 @@ namespace ss::ui
         void paint (juce::Graphics&) override;
         void mouseEnter (const juce::MouseEvent&) override   { repaint(); }
         void mouseExit (const juce::MouseEvent&) override    { repaint(); }
+        void mouseDown (const juce::MouseEvent&) override;
         void mouseDrag (const juce::MouseEvent&) override;
         void mouseUp (const juce::MouseEvent&) override      { dragging = false; }
+        std::function<void()> onRightClick;                  // set: a right-click does this (a menu of what to drag)
 
     private:
         juce::String title, label, reason;

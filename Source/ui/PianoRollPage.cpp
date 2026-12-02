@@ -8,12 +8,13 @@ namespace ss::ui
     namespace
     {
         constexpr float rulerH = 46.0f, timeH = 16.0f, velH = 58.0f, barThickness = 10.0f, velGap = 8.0f;
-        constexpr int lowest = 24, highest = 96;                       // C1 .. C7
+        constexpr int lowest = 24, highest = 96;                       // C0 .. C6 (Cubase's names: middle C, 60, is C3)
 
         juce::String noteName (int n)
         {
             static const char* names[] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
-            return juce::String (names[((n % 12) + 12) % 12]) + juce::String (n / 12 - 1);
+            // the names Cubase (and most DAWs) give the keys: middle C (60) is C3, so a note here is the note there
+            return juce::String (names[((n % 12) + 12) % 12]) + juce::String (n / 12 - 2);
         }
 
         bool inScale (int note, int key)
@@ -74,7 +75,7 @@ namespace ss::ui
     //==============================================================================
     // The keyboard, the bar ruler, the notes and the velocity lane, with scrolling and zoom. The rows and lines are
     // drawn once into a picture (again only when the view changes); the notes and the playhead go on top.
-    class PianoRollPage::Grid : public juce::Component, private juce::ScrollBar::Listener
+    class PianoRollPage::Grid : public juce::Component, public juce::SettableTooltipClient, private juce::ScrollBar::Listener
     {
     public:
         // the lowest and highest notes you can see now
@@ -297,6 +298,11 @@ namespace ss::ui
                 // (drawing: the arrow; a note starts where its tip clicks)
             }
             else if (vel.contains (pos)) shape = juce::MouseCursor::UpDownResizeCursor;
+            else if (naturalArea().contains (pos)) shape = juce::MouseCursor::PointingHandCursor;
+            if (naturalArea().contains (pos)) setTooltip ("NATURALIZE: how hard each note plays, like a player would (the beats a little harder, a little "
+                                                          "different each note); the selected notes, or all of them. Each click: another take (UNDO goes back)");
+            else setTooltip ({});
+            repaint (naturalArea().expanded (2.0f).toNearestInt());
             setMouseCursor (shape);
         }
 
@@ -311,6 +317,12 @@ namespace ss::ui
                 heard = yPitch (pos.y);
                 page.preview (heard);
                 drag = Drag::keys;
+                return;
+            }
+            if (naturalArea().contains (pos) && ! e.mods.isPopupMenu())
+            {
+                page.naturalizeVelocity();                   // NATURALIZE
+                repaint();
                 return;
             }
             if (vel.contains (pos))
@@ -807,6 +819,11 @@ namespace ss::ui
             }
         }
 
+        juce::Rectangle<float> naturalArea() const
+        {
+            return { 3.0f, vel.getY() + 32.0f, keysW() - 7.0f, juce::jmin (18.0f, vel.getHeight() - 34.0f) };
+        }
+
         void drawVelocity (juce::Graphics& g, juce::Colour colour) const
         {
             const auto& p = pal();
@@ -818,6 +835,18 @@ namespace ss::ui
             g.setColour (p.dim);
             g.setFont (sans (9.5f));
             g.drawText ("how hard", juce::Rectangle<float> (0.0f, vel.getY() + 17.0f, keysW() - 6.0f, 12.0f), juce::Justification::centredRight, false);
+            {
+                // NATURALIZE: a small button under the title
+                const auto b = naturalArea();
+                const bool over = b.contains (getMouseXYRelative().toFloat()) && isMouseOver();
+                g.setColour (over ? p.gold.withAlpha (0.35f) : p.panelHi.withAlpha (0.9f));
+                g.fillRoundedRectangle (b, b.getHeight() * 0.5f);
+                g.setColour (p.gold.withAlpha (over ? 1.0f : 0.75f));
+                g.drawRoundedRectangle (b, b.getHeight() * 0.5f, 1.0f);
+                g.setColour (p.text);
+                g.setFont (sans (juce::jmin (8.5f, b.getHeight() - 7.0f), true));
+                g.drawFittedText ("NATURALIZE", b.reduced (3.0f, 0.0f).toNearestInt(), juce::Justification::centred, 1, 0.8f);
+            }
             juce::Graphics::ScopedSaveState clip (g);
             g.reduceClipRegion (vel.toNearestInt());
             const double total = page.editor.visibleBars() * 4.0;
@@ -936,7 +965,8 @@ namespace ss::ui
         differentBtn.onClick = [this] { showDifferentMenu(); };
         startBtn.setTooltip ("Start this pattern again: from Song Savant's suggestion, an empty grid, another section or another part");
         startBtn.onClick = [this] { showStartMenu(); };
-        dragChip.setTooltip ("Drag this part of this section into your DAW as MIDI");
+        dragChip.setTooltip ("Drag this part of this section into your DAW as MIDI  |  right-click: pick which sections to drag");
+        dragChip.onRightClick = [this] { showDragMenu(); };
 
         // a MIDI keyboard: RECORD, STEP INPUT, and the METRONOME (it clicks while it plays, and counts RECORD in)
         recordBtn.setTooltip ("RECORD: play along on your MIDI keyboard while this section loops; what you play is added. "
@@ -1101,6 +1131,7 @@ namespace ss::ui
         stepHeld.clear();
         stepCursor = 0.0;
         cue = 0.0;
+        dragSections.clear();
         if (looping) setLooping (false);                     // (another section: its own loop when you want one)
         stripMode = 0;
         if (isDrums() && tool == Tool::stamp) tool = Tool::draw;
@@ -1136,8 +1167,7 @@ namespace ss::ui
         }
         else editor.lastLength = p->type == PartType::pad ? 4.0 : p->type == PartType::hook ? 0.5 : 1.0;
         if (drums) editor.lastLength = 0.25;                       // a drum hit: a 16th
-        dragChip.setTitle ((role + " - " + patternName()).toUpperCase());
-        dragChip.setFile (writeMidi(), juce::String (s.bars) + " bars, " + keyName (plan.key), "Nothing to drag yet");
+        updateDragChip();
         updateButtons();
         repaint();
     }
@@ -1151,7 +1181,7 @@ namespace ss::ui
         nameOwnChords();
         updateSketch();
         updateButtons();
-        dragChip.setFile (writeMidi(), juce::String (editor.visibleBars()) + " bars, " + keyName (plan.key), "Nothing to drag yet");
+        updateDragChip();
         grid->repaint();
         repaint (titleArea.getSmallestIntegerContainer());
     }
@@ -1206,6 +1236,13 @@ namespace ss::ui
         updateButtons();
         grid->repaint();
         repaint (titleArea.getSmallestIntegerContainer());
+    }
+
+    void PianoRollPage::naturalizeVelocity()
+    {
+        editor.naturalize (++naturalTakes * 2654435761u + (juce::uint32) section * 97u);
+        edited();
+        grid->repaint();
     }
 
     void PianoRollPage::showGhostMenu()
@@ -1270,6 +1307,77 @@ namespace ss::ui
         return writeMidiFile (plan, { np }, file, {}, editor.visibleBars()) ? file : juce::File();
     }
 
+    void PianoRollPage::updateDragChip()
+    {
+        const auto& a = proc.song.arrangement;
+        if (dragSections.empty() || part() == nullptr)
+        {
+            dragChip.setTitle ((role + " - " + patternName()).toUpperCase());
+            dragChip.setFile (writeMidi(), juce::String (editor.visibleBars()) + " bars, " + keyName (plan.key), "Nothing to drag yet");
+            return;
+        }
+        juce::StringArray names;
+        for (int s : dragSections) if (s >= 0 && s < (int) a.sections.size()) names.add (a.sections[(size_t) s].name);
+        dragChip.setTitle ((role + " - " + juce::String (names.size()) + (names.size() == 1 ? " section" : " sections")).toUpperCase());
+        dragChip.setFile (writeChosen(), names.joinIntoString (", "), "Nothing to drag yet");
+    }
+
+    juce::File PianoRollPage::writeChosen()
+    {
+        const auto* p = part();
+        auto* pal = proc.song.currentPalette();
+        const auto& a = proc.song.arrangement;
+        if (p == nullptr || pal == nullptr || dragSections.empty()) return {};
+        std::vector<int> chosen (dragSections.begin(), dragSections.end());
+        const auto drums = drumNotesFor (*pal, proc.catalog.catalog().get());
+        const auto track = arrangePartSections (plan, a, *p, drums, &proc.song.patterns, chosen);
+        const auto file = paths::tempDir().getChildFile ("Starter Parts").getChildFile (juce::File::createLegalFileName (
+            p->role + " - " + juce::String ((int) chosen.size()) + " sections - " + keyName (plan.key) + " " + juce::String (juce::roundToInt (plan.bpm)) + " BPM.mid"));
+        return writeArrangement (plan, a, { track }, file) ? file : juce::File();
+    }
+
+    void PianoRollPage::showDragMenu()
+    {
+        // which sections of this part the chip drags: tick them (the menu opens again for the next), then drag the chip
+        const auto& a = proc.song.arrangement;
+        juce::PopupMenu m;
+        m.addSectionHeader ("DRAG WHICH SECTIONS OF THE " + role.toUpperCase());
+        m.addItem (1, "Just this one (the " + patternName() + ")", true, dragSections.empty());
+        m.addItem (2, "Every section it plays in");
+        m.addSeparator();
+        int bar = 1;
+        for (int s = 0; s < (int) a.sections.size(); ++s)
+        {
+            const auto& sec = a.sections[(size_t) s];
+            const bool plays = sec.modeFor (role).isNotEmpty();
+            m.addItem (100 + s, sec.name + "  (bar " + juce::String (bar) + ")" + (plays ? juce::String() : "  (it doesn't play here)"),
+                       true, dragSections.count (s) > 0);
+            bar += sec.bars;
+        }
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&dragChip),
+                         [safe = juce::Component::SafePointer<PianoRollPage> (this)] (int r)
+        {
+            if (safe == nullptr || r <= 0) return;
+            auto& self = *safe;
+            if (r == 1) self.dragSections.clear();
+            else if (r == 2)
+            {
+                self.dragSections.clear();
+                const auto& secs = self.proc.song.arrangement.sections;
+                for (int s = 0; s < (int) secs.size(); ++s) if (secs[(size_t) s].modeFor (self.role).isNotEmpty()) self.dragSections.insert (s);
+            }
+            else
+            {
+                const int s = r - 100;
+                if (self.dragSections.count (s) > 0) self.dragSections.erase (s); else self.dragSections.insert (s);
+                self.updateDragChip();
+                self.showDragMenu();                     // (tick another)
+                return;
+            }
+            self.updateDragChip();
+        });
+    }
+
     void PianoRollPage::buildTabs()
     {
         partTabs.clear();
@@ -1296,32 +1404,32 @@ namespace ss::ui
             addAndMakeVisible (t);
         }
         const auto& a = proc.song.arrangement;
-        for (auto& name : patternNames (a, role))
+        // a tab for every section in the song (two verses: VERSE 1 and VERSE 2); the same name shares its notes
+        std::map<juce::String, int> count, seen;
+        for (auto& sec : a.sections) ++count[sec.name];
+        int bar = 1;
+        for (int i = 0; i < (int) a.sections.size(); ++i)
         {
-            const auto uses = sectionsUsing (a, role, name);
-            if (uses.empty()) continue;
-            const auto& first = a.sections[(size_t) uses.front()];
-            const bool own = name != first.name;
-            bool plays = false;
-            juce::StringArray where;
-            for (int i : uses)
-            {
-                plays = plays || a.sections[(size_t) i].modeFor (role).isNotEmpty();
-                int bar = 1;
-                for (int k = 0; k < i; ++k) bar += a.sections[(size_t) k].bars;
-                where.add ("bar " + juce::String (bar));
-            }
-            auto* t = sectionTabs.add (new PillButton (name.toUpperCase() + (own ? juce::String (" *") : juce::String()), PillButton::Style::subtle));
+            const auto& sec = a.sections[(size_t) i];
+            const int nth = ++seen[sec.name];
+            const auto pattern = sec.patternFor (role);
+            const bool own = pattern != sec.name;
+            const bool plays = sec.modeFor (role).isNotEmpty();
+            const auto label = sec.name.toUpperCase() + (count[sec.name] > 1 ? " " + juce::String (nth) : juce::String()) + (own ? juce::String (" *") : juce::String());
+            auto* t = sectionTabs.add (new PillButton (label, PillButton::Style::subtle));
             t->setComponentID ("tab");
             t->setWantsKeyboardFocus (false);
-            t->setToggleState (name == patternName(), juce::dontSendNotification);
+            t->setToggleState (i == section, juce::dontSendNotification);
             t->setAlpha (plays ? 1.0f : 0.55f);
-            t->setTooltip ((plays ? "Plays at " + where.joinIntoString (", ")
-                                  : "The " + role.toLowerCase() + " doesn't play here yet: draw a note to bring it in")
-                           + (own ? juce::String (" (* its own pattern)") : juce::String()));
-            const int target = uses.front();
-            t->onClick = [this, target] { open (role, target); };
+            juce::StringArray sharing;
+            for (int k : sectionsUsing (a, role, pattern)) if (k != i) sharing.add (a.sections[(size_t) k].name + " (bar " + juce::String ([&a, k] { int b = 1; for (int j = 0; j < k; ++j) b += a.sections[(size_t) j].bars; return b; }()) + ")");
+            t->setTooltip ((plays ? "Bar " + juce::String (bar) : "The " + role.toLowerCase() + " doesn't play here yet (bar " + juce::String (bar) + "): draw a note to bring it in")
+                           + (sharing.isEmpty() ? juce::String()
+                                                : "  |  the same notes as " + sharing.joinIntoString (", ") + ": MAKE ONE DIFFERENT changes just this one")
+                           + (own ? juce::String ("  |  * its own pattern") : juce::String()));
+            t->onClick = [this, i] { open (role, i); };
             addAndMakeVisible (t);
+            bar += sec.bars;
         }
         lengthBtn.setButtonText (juce::String (editor.visibleBars()) + (editor.visibleBars() == 1 ? " BAR" : " BARS"));
         differentBtn.setEnabled (sectionsUsing (a, role, patternName()).size() > 1);
@@ -2082,7 +2190,7 @@ namespace ss::ui
             seenEdits = editor.edits();
             updateSketch();
             updateButtons();
-            dragChip.setFile (writeMidi(), juce::String (bars) + " bars, " + keyName (plan.key), "Nothing to drag yet");
+            updateDragChip();
             grid->repaint();
             repaint();
             return;
@@ -2131,7 +2239,7 @@ namespace ss::ui
         findGhosts();
         updateSketch();
         buildTabs();
-        dragChip.setFile (writeMidi(), juce::String (bars) + " bars, " + keyName (plan.key), "Nothing to drag yet");
+        updateDragChip();
         grid->reset (true);
     }
 
@@ -2328,12 +2436,19 @@ namespace ss::ui
         lengthBtn.setBounds (row2.removeFromRight (100.0f).toNearestInt());
         row2.removeFromRight (12.0f);
         row2.removeFromLeft (70.0f);
-        for (auto* t : sectionTabs)
         {
-            const float w = juce::GlyphArrangement::getStringWidth (sans (13.0f, true), t->getButtonText()) + 30.0f;
-            if (w > row2.getWidth()) { t->setBounds ({}); continue; }
-            t->setBounds (row2.removeFromLeft (w).toNearestInt());
-            row2.removeFromLeft (6.0f);
+            // every section's tab: smaller when there are many, so they all fit
+            float need = 0.0f;
+            for (auto* t : sectionTabs) need += juce::GlyphArrangement::getStringWidth (sans (13.0f, true), t->getButtonText()) + 30.0f + 6.0f;
+            const float k = need > 0.0f ? juce::jlimit (0.55f, 1.0f, row2.getWidth() / need) : 1.0f;
+            for (auto* t : sectionTabs)
+            {
+                t->textHeight = k < 1.0f ? 13.0f * k : 0.0f;
+                const float w = (juce::GlyphArrangement::getStringWidth (sans (13.0f, true), t->getButtonText()) + 30.0f) * k;
+                if (w > row2.getWidth()) { t->setBounds ({}); continue; }
+                t->setBounds (row2.removeFromLeft (w).toNearestInt());
+                row2.removeFromLeft (6.0f * k);
+            }
         }
         r.removeFromTop (8.0f);
         // the tools; play, alone / with the band, undo, redo; the drag chip

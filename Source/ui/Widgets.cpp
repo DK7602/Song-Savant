@@ -146,9 +146,14 @@ namespace ss::ui
         }
     }
 
+    void DragChip::mouseDown (const juce::MouseEvent& e)
+    {
+        if (e.mods.isPopupMenu() && onRightClick) onRightClick();
+    }
+
     void DragChip::mouseDrag (const juce::MouseEvent& e)
     {
-        if (dragging || ! hasFile() || e.getDistanceFromDragStart() < 6) return;
+        if (e.mods.isPopupMenu() || dragging || ! hasFile() || e.getDistanceFromDragStart() < 6) return;
         dragging = true;
         juce::DragAndDropContainer::performExternalDragDropOfFiles ({ file.getFullPathName() }, false, this,
                                                                    [safe = juce::Component::SafePointer<DragChip> (this)]

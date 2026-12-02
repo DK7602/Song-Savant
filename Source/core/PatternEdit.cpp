@@ -469,6 +469,29 @@ namespace ss
         changed();
     }
 
+    void PatternEditor::naturalize (juce::uint32 seed)
+    {
+        const auto which = targets();
+        if (which.empty()) return;
+        checkpoint();
+        double sum = 0.0;
+        for (auto k : which) sum += items[k].n.velocity;
+        const double base = juce::jlimit (50.0, 110.0, sum / (double) which.size());
+        juce::Random random ((juce::int64) seed * 7919 + 13);
+        for (auto k : which)
+        {
+            auto& n = items[k].n;
+            const double inBar = n.start - std::floor (n.start / 4.0 + 1.0e-9) * 4.0;
+            const double offBeat = std::abs (inBar - std::round (inBar));
+            const int accent = inBar < 0.03 ? 14                       // the bar's first beat
+                             : offBeat < 0.03 ? 6                      // the other beats
+                             : std::abs (offBeat - 0.5) < 0.03 ? -3    // the 8ths between
+                             : -9;                                     // the 16ths and the rest
+            n.velocity = juce::jlimit (25, 127, juce::roundToInt (base + accent + random.nextInt (juce::Range<int> (-8, 9))));
+        }
+        changed();
+    }
+
     void PatternEditor::legato()
     {
         const auto which = targets();

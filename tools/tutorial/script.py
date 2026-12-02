@@ -63,7 +63,7 @@ SCRIPT = [
                {"f": "arrange", "hl": ["grid"], "w": 1.6}]},
     {"say": "Click a box to bring a part in, or take it out. The drums step through light, groove, build and full.",
      "shots": [{"pre": "arrange", "f": "arrange-box", "click": "theBox", "hl": ["theBox"], "zoom": ["theBox", "verseHeader", "introHeader"]}]},
-    {"say": "Drag a section's name to move it. Right-click a section to add a section, add or remove bars, copy it, or delete it.",
+    {"say": "Drag a section's name to move it. Right-click a section's name to add a section, add or remove bars, copy it, or delete it.",
      "shots": [{"f": "arrange-box", "hl": ["verseHeader"], "point": "verseHeader", "zoom": ["verseHeader", "introHeader"], "w": 0.8},
                {"pre": "arrange-box", "f": "arrange-menu", "click": "introHeader", "hl": ["menu"], "zoom": ["menu", "introHeader"], "w": 1.4}]},
     {"say": "Here the intro gets eight more bars.",

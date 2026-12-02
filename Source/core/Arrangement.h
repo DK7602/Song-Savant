@@ -126,5 +126,8 @@ namespace ss
     // One part only: in one section (`section` >= 0), or across the whole song
     std::vector<NamedPart> arrangePart (const PartsPlan&, const Arrangement&, const ArrangementPart&, const DrumNotes&,
                                         const PatternBook*, int section = -1);
+    // One part in some of the sections only (their indices), each where it is in the song (the rest silent)
+    NamedPart arrangePartSections (const PartsPlan&, const Arrangement&, const ArrangementPart&, const DrumNotes&,
+                                   const PatternBook*, const std::vector<int>& sections);
     bool writeArrangement (const PartsPlan&, const Arrangement&, const std::vector<NamedPart>&, const juce::File&);
 }

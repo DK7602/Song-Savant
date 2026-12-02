@@ -257,10 +257,11 @@ The ARRANGE page lays your palette's parts out across the whole song. Make your 
 - **Click a box** to switch a part on or off in that section.
 - **Double-click a box** (any part, the drums too) to open that part of that section in the piano roll.
 - **Drag a box** into your DAW for just that part in that section, or **drag a part's name** (on the left) for that part across the whole song, with the section markers.
+- **Highlight boxes with the right button:** right-click a box to highlight it (a white frame; right-click it again to let it go), **right-drag** along boxes to highlight them all, or **right-click a part's name** to highlight every section it plays in (again: none). **Drag any highlighted box** into your DAW and all the highlighted boxes go together: a track per part, each section in its place in the song (from bar 1, so drop it at the start). **Esc** lets them all go.
 - **A pencil** on a box means it plays your own pattern (from the piano roll). **A star** means that section has a pattern of its own (MAKE ONE DIFFERENT).
 - **The drums** step through no drums, **light**, **groove**, **build** and **full** as you click: light is a sparse pattern, groove the main beat, build adds energy into the next section, and full is everything with a crash.
 - **Drag a section's name** left or right to move that section somewhere else in the song (a verse before the first hook, say). A gold line shows where it will land; let go there. Its parts and patterns go with it.
-- **Right-click anywhere in a section** (its name or any of its boxes) for its menu. **Click a section's name** opens the same menu:
+- **Right-click a section's name** (or click it) for its menu:
     - **Add a section before** / **Add a section after**: **one more** of a section your song already has (another Verse or Chorus: it plays the same parts and patterns as the others), or **a new section** your song doesn't have yet (Bridge, Pre-Chorus, Breakdown, Drop, Solo...), named the way your style names it (a trap song gets a Hook, not a Chorus). A new section starts with the style's usual length and the parts the style plays in it.
     - **Add bars** (1, 2, 4 or 8 more, at the end) and **Remove bars** (1, 2, 4 or 8 fewer, from the end). A section is one length for all its parts, so every part in it gets longer or shorter together; the menu shows the new length. Your patterns repeat into the new bars, and notes in bars you remove are kept in case you add them back.
     - **Length** (pick 2 to 32 bars), **Type the number of bars...** (a box opens under the section: type any length from 1 to 64 and press Enter; Esc leaves it as it was), **Copy this section** (right after it, playing the same patterns), **Copy its chords to...** (see below), **Move left**, **Move right**.
@@ -304,11 +305,11 @@ The piano roll is where you change a part note by note, or write your own from a
 | Control | What it does |
 | --- | --- |
 | PART | The part you're editing. A star (*) means you've changed it somewhere. |
-| SECTION | The pattern you're editing (Intro, Verse, Chorus...). Dim ones: the part doesn't play there yet; draw a note to bring it in. |
+| SECTION | Every section of the song, in order (two verses: VERSE 1 and VERSE 2). Sections with the same name play the same notes, so changing VERSE 2 changes VERSE 1 too, until you click MAKE ONE DIFFERENT on it (a star). Dim ones: the part doesn't play there yet; draw a note to bring it in. |
 | 8 BARS | How long this section is (every section that plays this pattern). Longer: your pattern repeats into the new bars. Shorter: it stops early, and the notes after the end are kept in case you make it longer again. |
 | MAKE ONE DIFFERENT | Gives one of the sections that share this pattern a pattern of its own |
 | START FROM | Start this pattern again from Song Savant's suggestion, an empty grid, a copy of another section, or a copy of another part's notes here |
-| The drag tag (BASS - CHORUS) | Drag this part of this section into your DAW as MIDI |
+| The drag tag (BASS - CHORUS) | Drag this part of this section into your DAW as MIDI. **Right-click it** to pick which sections of this part it drags (tick them; the menu stays open for the next; or Every section it plays in): it then drags those, each in its place in the song (from bar 1), and says how many. **Just this one** goes back. The notes keep their pitches exactly: the keyboard's names are Cubase's (middle C is C3), so a note called E1 here is E1 in Cubase. |
 | DRAW / SELECT / ERASE | What a click does (see below) |
 | SNAP | What notes line up to: a bar, 1/2, a beat, 1/8, 1/16, 1/32, triplets, or off |
 | - / + | Zoom out and in (or Ctrl + mouse wheel) |
@@ -320,7 +321,7 @@ The piano roll is where you change a part note by note, or write your own from a
 | ALONE / WITH THE BAND | Hear just this part, or with everything else in the section |
 | UNDO / REDO | Ctrl+Z / Ctrl+Y |
 
-**The grid.** The keyboard is down the left, with every key's name on it (the C's and your song's key note stand out): click a key to hear it. The rows of your song's key are brighter, and in each bar the notes of that bar's chord are lit gold (the brightest is the chord's root), so you can see which notes fit. The chords run along the top, and above them a thin row with the bar numbers holds **the playhead**.
+**The grid.** The keyboard is down the left, with every key's name on it (the C's and your song's key note stand out), named the way Cubase names them (middle C is C3), so a note here has the same name in your DAW: click a key to hear it. The rows of your song's key are brighter, and in each bar the notes of that bar's chord are lit gold (the brightest is the chord's root), so you can see which notes fit. The chords run along the top, and above them a thin row with the bar numbers holds **the playhead**.
 
 **The playhead** (the gold marker and line) shows where things start, even when it's stopped. If the whole song is playing (started on ARRANGE), the play button here shows STOP and stops it, and the song's playhead shows while it's in this section; clicking the top row moves the song there. **Click or drag the thin top row** (with the bar numbers) to move it, to the snap. **Play** (or Space) and **RECORD** start from it, and moving it while it plays carries on from there. **Ctrl+V pastes at the playhead** (the first note you copied lands on it), then the playhead moves to the end of what you pasted, so pressing Ctrl+V again carries on after it.
 
@@ -341,6 +342,7 @@ The piano roll is where you change a part note by note, or write your own from a
 - **Drag** a note to move it; **drag either end** (the left or the right) to make it start earlier or later, or end earlier or later.
 - **Double-click** a note to delete it (or press Delete for the selected ones). With **ERASE** picked, a normal click deletes.
 - **Ctrl + drag** (or **SELECT**) on an empty spot also draws a box. Dragging a selected note moves them all.
+- **NATURALIZE** (the button under VELOCITY, bottom left) makes how hard the notes play sound like a player: the first beat of each bar a little harder, the other beats a touch harder, the notes between them softer, and every note a little different, around how loud they are now. It works on the selected notes, or all of them. Click it again for another take; UNDO goes back.
 - **Velocity:** drag a note's stem up or down. With several notes selected, they all move up or down together by the same amount, each from where it was (so the louder ones stay louder).
 - Mouse wheel: up and down; Shift + wheel: across; Ctrl + wheel: zoom.
 
@@ -677,7 +679,8 @@ In Cubase (or any VST3 DAW), add Song Savant on an instrument track: it's in the
 | Change who plays where | ARRANGE: click boxes; click a section's name for its menu |
 | Move a section | ARRANGE: drag its name left or right |
 | Add or delete a section | ARRANGE: right-click the section, then Add a section before / after, or Delete this section |
-| Make a section longer or shorter | ARRANGE: right-click it (or a box in it), then Add bars or Remove bars |
+| Make a section longer or shorter | ARRANGE: right-click its name, then Add bars or Remove bars |
+| Drag some sections of a part (or several parts) into the DAW | ARRANGE: right-click the boxes (or a part's name), then drag one of them; or the piano roll: right-click the drag tag, tick the sections, drag it |
 | Take back a change to the map | ARRANGE: UNDO (Ctrl+Z); REDO (Ctrl+Y) |
 | Change a part note by note | A card's EDIT, or double-click a box on ARRANGE: the piano roll |
 | Write your own part | The piano roll: START FROM > An empty grid, then click to add notes |

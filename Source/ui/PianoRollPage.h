@@ -73,6 +73,13 @@ namespace ss::ui
         // along the very top (over the chords) to move it. Moving it while playing plays from there.
         // GHOSTS' right-click menu: light up one part's ghost notes (the others fade back), or every part alike
         void showGhostMenu();
+        void naturalizeVelocity();                           // NATURALIZE, under VELOCITY
+        // the DRAG chip's right-click: which sections of this part it drags (none ticked: just the open one)
+        void showDragMenu();
+        void setDragSections (std::set<int> s)               { dragSections = std::move (s); updateDragChip(); }
+        juce::File writeChosen();                            // the ticked sections, each in its place in the song
+        bool dragsChosen() const                             { return ! dragSections.empty(); }
+        juce::StringArray sectionTabNames() const            { juce::StringArray n; for (auto* t : sectionTabs) n.add (t->getButtonText()); return n; }
         void setGhostFocus (const juce::String& role);        // only this part lit ("" every part alike)
         void toggleGhostFocus (const juce::String& role);     // this part lit up too (or not any more)
         const juce::StringArray& getGhostFocus() const       { return ghostFocus; }
@@ -148,6 +155,9 @@ namespace ss::ui
         bool looping = false;
         double loopFrom = 0.0, loopTo = 0.0;
         PickSectionsPanel copyPanel;
+        std::set<int> dragSections;
+        juce::uint32 naturalTakes = 0;
+        void updateDragChip();
         void nameChordsFrom (const std::vector<PatternNote>&);   // pasted chords: the strip says what they are
         void nameOwnChords();                                   // your chord part (opened or edited): the strip says its chords
         void chordsChanged();

@@ -219,6 +219,18 @@ namespace ss::ui
 
     juce::Rectangle<float> ArrangementGrid::muteArea (int part) const   { return soloArea (part).translated (-28.0f, 0.0f); }
 
+    void ArrangementGrid::pickPart (int part)
+    {
+        if (arr == nullptr || parts == nullptr || part < 0 || part >= (int) parts->size()) return;
+        std::set<std::pair<int, int>> all;
+        for (int s = 0; s < (int) arr->sections.size(); ++s)
+            if (arr->sections[(size_t) s].modeFor ((*parts)[(size_t) part].role).isNotEmpty()) all.insert ({ s, part });
+        bool every = ! all.empty();
+        for (auto& c : all) every = every && picked.count (c) > 0;
+        for (auto& c : all) { if (every) picked.erase (c); else picked.insert (c); }
+        repaint();
+    }
+
     bool ArrangementGrid::partHeard (int part) const
     {
         if (parts == nullptr || part < 0 || part >= (int) parts->size()) return true;
@@ -253,8 +265,8 @@ namespace ss::ui
                         : h && s >= 0 ? "Click: change this section (add or remove bars, add a section...)  |  drag it left or right to move it"
                         : p >= 0 && parts != nullptr && (*parts)[(size_t) p].type == PartType::drums
                               ? "Click: no drums, light, groove, build, full  |  drag it into your DAW for just this bit"
-                        : p >= 0 ? "Click: switch this part on or off here  |  double-click: open it in the piano roll  |  drag it into your DAW for just this bit"
-                        : e.position.x < labelW && e.position.y >= headerH ? "Drag a part's name into your DAW for the whole part"
+                        : p >= 0 ? "Click: switch this part on or off here  |  double-click: the piano roll  |  right-click (or right-drag): highlight  |  drag it (or the highlighted ones) into your DAW"
+                        : e.position.x < labelW && e.position.y >= headerH ? "Drag a part's name into your DAW for the whole part  |  right-click: highlight all its sections"
                         : juce::String());
             repaint();
         }
@@ -293,6 +305,23 @@ namespace ss::ui
                      && (int) ((e.position.y - headerH) / rowH) < (int) parts->size();
         if (pressLabel) pressPart = (int) ((e.position.y - headerH) / rowH);
         draggedOut = false;
+        rightPicking = false;
+
+        // the right button highlights: a part's name, all its sections; a box (and the boxes a right-drag goes over)
+        if (e.mods.isPopupMenu() && ! onRuler && parts != nullptr)
+        {
+            if (pressLabel && pressPart >= 0) { menuShown = true; pickPart (pressPart); return; }
+            if (! pressHeader && pressSection >= 0 && pressPart >= 0)
+            {
+                const auto cell = std::make_pair (pressSection, pressPart);
+                pickValue = picked.count (cell) == 0;
+                if (pickValue) picked.insert (cell); else picked.erase (cell);
+                rightPicking = true;
+                menuShown = true;
+                repaint();
+                return;
+            }
+        }
 
         // + ADD SECTION: the menu to add one at the end
         if (! onRuler && arr != nullptr && addArea().contains (e.position) && onSection)
@@ -301,7 +330,7 @@ namespace ss::ui
             onSection ((int) arr->sections.size(), localAreaToGlobal (addArea().toNearestInt()));
             return;
         }
-        // right-click anywhere in a section (its name or a box): its menu; past the last section: add one at the end
+        // right-click a section's name: its menu; past the last section: add one at the end
         if (e.mods.isPopupMenu() && ! onRuler && ! pressLabel && arr != nullptr && ! columnX.empty() && onSection)
         {
             const float end = columnX.back() + columnW.back();
@@ -341,6 +370,19 @@ namespace ss::ui
 
     void ArrangementGrid::mouseDrag (const juce::MouseEvent& e)
     {
+        if (rightPicking)
+        {
+            // a right-drag: the boxes it goes over are highlighted too (or un-highlighted, if the first one was)
+            int s, p;
+            bool h;
+            hitTestAt (e.position, s, p, h);
+            if (s >= 0 && p >= 0 && ! h)
+            {
+                const auto cell = std::make_pair (s, p);
+                if (pickValue ? picked.insert (cell).second : picked.erase (cell) > 0) repaint();
+            }
+            return;
+        }
         if (menuShown) return;
         if (onRuler && loopDrag != 0)
         {
@@ -372,11 +414,13 @@ namespace ss::ui
         if (draggedOut || e.getDistanceFromDragStart() < 6 || pressPart < 0) return;
         draggedOut = true;               // into the DAW: this box, or the whole part
         if (pressLabel) { if (onDragPart) onDragPart (pressPart); }
+        else if (pressSection >= 0 && picked.count ({ pressSection, pressPart }) > 0 && onDragPicked) onDragPicked();   // every highlighted box
         else if (pressSection >= 0 && onDragCell) onDragCell (pressSection, pressPart);
     }
 
     void ArrangementGrid::mouseUp (const juce::MouseEvent& e)
     {
+        if (rightPicking) { rightPicking = false; menuShown = false; return; }
         if (menuShown) { menuShown = false; return; }
         if (onRuler && loopDrag != 0)
         {
@@ -635,8 +679,9 @@ namespace ss::ui
                 const bool over = hoverSection == (int) s && hoverPart == (int) p;
                 if (mode.isEmpty())
                 {
-                    g.setColour (pl.dim.withAlpha (over ? 0.6f : 0.25f));
-                    g.drawRoundedRectangle (cell.reduced (0.5f), 6.0f, 1.0f);
+                    const bool pick = picked.count ({ (int) s, (int) p }) > 0;
+                    g.setColour (pick ? juce::Colours::white.withAlpha (0.6f) : pl.dim.withAlpha (over ? 0.6f : 0.25f));
+                    g.drawRoundedRectangle (cell.reduced (0.5f), 6.0f, pick ? 1.6f : 1.0f);
                     continue;
                 }
                 const auto colour = colourOfPart (*parts, p);
@@ -648,6 +693,14 @@ namespace ss::ui
                     ramp.addTriangle (cell.getX(), cell.getBottom(), cell.getRight(), cell.getBottom(), cell.getRight(), cell.getY());
                     g.setColour (pl.text.withAlpha (0.18f));
                     g.fillPath (ramp);
+                }
+                if (picked.count ({ (int) s, (int) p }) > 0)
+                {
+                    // highlighted (the right button): a white frame, ready to drag out with the others
+                    g.setColour (juce::Colours::white.withAlpha (0.18f));
+                    g.fillRoundedRectangle (cell, 6.0f);
+                    g.setColour (juce::Colours::white);
+                    g.drawRoundedRectangle (cell.reduced (1.0f), 6.0f, 2.2f);
                 }
                 const auto label = modeLabel (part, mode);
                 if (label.isNotEmpty() && cell.getWidth() > 46.0f)
@@ -701,6 +754,11 @@ namespace ss::ui
         loopBtn.onClick = [this] { setLooping (! proc.song.looping); };
         addChildComponent (loopBtn);
         grid.onMute = [this] (int part) { toggleMute (part); };
+        grid.onDragPicked = [this]
+        {
+            if (const auto f = writePicked(); f.existsAsFile())
+                juce::DragAndDropContainer::performExternalDragDropOfFiles ({ f.getFullPathName() }, false, &grid);
+        };
         grid.onSolo = [this] (int part) { toggleSolo (part); };
         grid.onLoopChange = [this] (double from, double to)
         {
@@ -856,6 +914,7 @@ namespace ss::ui
 
     void ArrangePage::setShape (SongShape shape)
     {
+        grid.clearPicked();                                  // (the sections move: the highlights would land elsewhere)
         if (shape == proc.song.songShape) return;
         const bool blankBefore = proc.song.songShape == SongShape::blank;
         proc.song.setSongShape (shape);
@@ -972,6 +1031,28 @@ namespace ss::ui
         const auto file = paths::tempDir().getChildFile ("Starter Parts").getChildFile (juce::File::createLegalFileName (
             "Whole song - " + keyName (plan.key) + " " + juce::String (juce::roundToInt (plan.bpm)) + " BPM.mid"));
         return writeArrangement (plan, proc.song.arrangement, song, file) ? file : juce::File();
+    }
+
+    juce::File ArrangePage::writePicked()
+    {
+        auto* pal = proc.song.currentPalette();
+        const auto& a = proc.song.arrangement;
+        if (pal == nullptr || a.empty() || grid.picked.empty()) return {};
+        const auto drums = drumNotesFor (*pal, catalog.get());
+        std::vector<NamedPart> tracks;
+        juce::StringArray roles;
+        for (int pi = 0; pi < (int) parts.size(); ++pi)
+        {
+            std::vector<int> sections;
+            for (auto& [s, p] : grid.picked) if (p == pi && s >= 0 && s < (int) a.sections.size()) sections.push_back (s);
+            if (sections.empty()) continue;
+            tracks.push_back (arrangePartSections (plan, a, parts[(size_t) pi], drums, &proc.song.patterns, sections));
+            roles.add (parts[(size_t) pi].role);
+        }
+        if (tracks.empty()) return {};
+        const auto file = paths::tempDir().getChildFile ("Starter Parts").getChildFile (juce::File::createLegalFileName (
+            roles.joinIntoString (", ") + " - highlighted - " + keyName (plan.key) + " " + juce::String (juce::roundToInt (plan.bpm)) + " BPM.mid"));
+        return writeArrangement (plan, a, tracks, file) ? file : juce::File();
     }
 
     juce::File ArrangePage::writeBit (int section, int partIndex)
@@ -1096,11 +1177,13 @@ namespace ss::ui
 
     void ArrangePage::moveSectionTo (int section, int gap)
     {
+        grid.clearPicked();                                  // (the sections move: the highlights would land elsewhere)
         edit ([section, gap] (Arrangement& a) { ss::moveSectionTo (a, section, gap); });
     }
 
     void ArrangePage::addSectionAt (int at, const juce::String& name)
     {
+        grid.clearPicked();                                  // (the sections move: the highlights would land elsewhere)
         edit ([this, at, name] (Arrangement& a) { ss::addSection (a, at, name, plan, parts); });
     }
 
@@ -1114,6 +1197,7 @@ namespace ss::ui
 
     void ArrangePage::deleteSection (int section)
     {
+        grid.clearPicked();                                  // (the sections move: the highlights would land elsewhere)
         edit ([section] (Arrangement& a) { removeSection (a, section); });
     }
 
@@ -1315,6 +1399,7 @@ namespace ss::ui
 
     void ArrangePage::undo()
     {
+        grid.clearPicked();                                  // (the sections move: the highlights would land elsewhere)
         if (undos.empty()) return;
         redos.push_back (proc.song.arrangement);
         proc.song.arrangement = undos.back();
@@ -1325,6 +1410,7 @@ namespace ss::ui
 
     void ArrangePage::redo()
     {
+        grid.clearPicked();                                  // (the sections move: the highlights would land elsewhere)
         if (redos.empty()) return;
         undos.push_back (proc.song.arrangement);
         proc.song.arrangement = redos.back();
@@ -1342,6 +1428,7 @@ namespace ss::ui
     bool ArrangePage::keyPressed (const juce::KeyPress& key)
     {
         const auto mods = key.getModifiers();
+        if (key == juce::KeyPress::escapeKey && ! grid.picked.empty()) { grid.clearPicked(); return true; }
         if (! mods.isCommandDown()) return false;
         const auto c = juce::CharacterFunctions::toLowerCase (key.getTextCharacter());
         const int code = key.getKeyCode();
