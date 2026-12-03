@@ -667,6 +667,12 @@ Built in steps, each one a build the owner can try:
     beat rename the strip there (`chordFromNotes`: exact pitch classes, the bass as the root first, then the
     plainest name; `setBeatChord`, without moving any notes).
   - Every key on the keyboard has its name (C's and the key note bold).
+- **A box dropped on a box copies it** *(1.21.0; the owner: "drag and drop one part's section to another part's section
+  in the arrange page and it copy / pastes")*: a box's drag is the same file drag as into the DAW; the page remembers
+  the file it dragged out (`lastDragFile`, `lastDragCell`), and when that file comes back on another box (the grid's
+  `filesDropped`) it's `copyBox` instead of opening the piano roll: `patternAt` of the source stored as the target's
+  pattern (`storePattern`, the box switched on; drums only to drums). UNDO's steps are `MapStep`s now (the map, and
+  the patterns when a step changed them), so a copy is one UNDO. A note under the transport says what happened.
 - **+ ADD PART** *(1.20.0; the owner: "add a part option that matches the add a section look ... add a lead or bass or
   separate drums, then on the song page it populates that card with the sound options for that part")*: a dashed
   box over the parts' names (`ArrangementGrid::addPartArea`, `onAddPart`) with the kinds (`addablePartKinds`) and

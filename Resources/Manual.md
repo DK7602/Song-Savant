@@ -257,6 +257,7 @@ The ARRANGE page lays your palette's parts out across the whole song. Make your 
 - **Click a box** to switch a part on or off in that section.
 - **Double-click a box** (any part, the drums too) to open that part of that section in the piano roll.
 - **Drag a box** into your DAW for just that part in that section, or **drag a part's name** (on the left) for that part across the whole song, with the section markers.
+- **Drag a box onto another box** to copy it there: that part's notes in that section become the other box's (another section of the same part, or another part: the keys' chorus onto the pad's chorus, say). The box you drop on switches on, and its notes are yours from then on (like notes written in the piano roll; every section with its name plays them). Drums copy only onto drums, the other parts only onto non-drum parts. A line under the transport says what was copied; **UNDO** takes it back.
 - **+ ADD PART** (the dashed box over the parts' names) adds a part: Drums, Percussion, Bass, Keys, Pad, Lead, Guitar, Strings, Brass, Pluck, Vocal or Synth. It's named after its kind ("Lead 2" when there's a Lead already), gets its own row (empty: click its boxes to bring it in), its own colour, M and S, its own tab in the piano roll, and **its own card on the SONG page** with sounds from your library to choose from, like the other cards. It's in every palette, NEW PALETTES keeps it, and it's saved with the song. **Take away a part you added** (in the same menu) removes it again.
 - **Highlight boxes with the right button:** right-click a box to highlight it (a white frame; right-click it again to let it go), **right-drag** along boxes to highlight them all, or **right-click a part's name** to highlight every section it plays in (again: none). **Drag any highlighted box** into your DAW and all the highlighted boxes go together: a track per part, each section in its place in the song (from bar 1, so drop it at the start). **Esc** lets them all go.
 - **A pencil** on a box means it plays your own pattern (from the piano roll). **A star** means that section has a pattern of its own (MAKE ONE DIFFERENT).
@@ -691,6 +692,7 @@ In Cubase (or any VST3 DAW), add Song Savant on an instrument track: it's in the
 | Set a section to an exact length | ARRANGE: right-click it, then Type the number of bars... |
 | Build a map from scratch | ARRANGE: BLANK MAP |
 | Add another part (a second lead, more drums...) | ARRANGE: + ADD PART (over the parts' names); its card is on SONG |
+| Copy one part's section to another part or section | ARRANGE: drag its box onto the other box |
 | Mute or solo a track | ARRANGE: M or S next to its name |
 | See other parts clearly while you write | The piano roll: right-click GHOSTS, then tick the parts |
 | Loop part of the song | ARRANGE: LOOP, then drag the gold ends on the bar ruler (or right-click a section: Loop this section) |

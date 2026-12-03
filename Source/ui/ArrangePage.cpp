@@ -870,7 +870,7 @@ namespace ss::ui
             // a double-click: the first click switched the box; put it back (and forget that step)
             if (lastCell == juce::Point<int> (s, part) && ! undos.empty())
             {
-                proc.song.arrangement = undos.back();
+                proc.song.arrangement = undos.back().map;
                 undos.pop_back();
                 lastCell = { -1, -1 };
                 changed();
@@ -885,10 +885,23 @@ namespace ss::ui
         grid.onDragCell = [this] (int s, int part)
         {
             if (const auto f = writeBit (s, part); f.existsAsFile())
+            {
+                lastDragFile = f;                            // (dropped back on another box: a copy there)
+                lastDragCell = { s, part };
                 juce::DragAndDropContainer::performExternalDragDropOfFiles ({ f.getFullPathName() }, false, &grid);
+            }
         };
         grid.onDropFile = [this] (int s, int part, const juce::File& f)
         {
+            if (f == lastDragFile && lastDragCell.x >= 0 && s >= 0)
+            {
+                // one of this map's own boxes, dropped on another: copied there
+                const auto from = lastDragCell;
+                lastDragFile = juce::File();
+                lastDragCell = { -1, -1 };
+                copyBox (from.x, from.y, s, part);
+                return;
+            }
             if (part >= 0 && part < (int) parts.size() && onDropPattern) onDropPattern (parts[(size_t) part].role, s, f);
         };
         grid.onDragPart = [this] (int part)
@@ -1204,7 +1217,8 @@ namespace ss::ui
         auto before = proc.song.arrangement;
         change (proc.song.arrangement);
         if (proc.song.arrangement.toXml()->isEquivalentTo (before.toXml().get(), false)) return;   // (nothing changed)
-        undos.push_back (std::move (before));
+        note.clear();
+        undos.push_back ({ std::move (before), nullptr });
         if (undos.size() > 200) undos.erase (undos.begin());
         redos.clear();
         lastCell = { -1, -1 };
@@ -1372,6 +1386,37 @@ namespace ss::ui
         undoFor = proc.song.arrangement.signature;
     }
 
+    bool ArrangePage::copyBox (int fromSection, int fromPart, int toSection, int toPart)
+    {
+        auto& a = proc.song.arrangement;
+        auto* pal = proc.song.currentPalette();
+        auto say = [this] (const juce::String& text) { note = text; repaint (transportHint.getSmallestIntegerContainer()); return false; };
+        if (pal == nullptr || fromSection < 0 || toSection < 0 || fromSection >= (int) a.sections.size() || toSection >= (int) a.sections.size()
+            || fromPart < 0 || toPart < 0 || fromPart >= (int) parts.size() || toPart >= (int) parts.size())
+            return false;
+        if (fromSection == toSection && fromPart == toPart) return false;
+        const auto& from = parts[(size_t) fromPart];
+        const auto& to = parts[(size_t) toPart];
+        if ((from.type == PartType::drums) != (to.type == PartType::drums))
+            return say (from.type == PartType::drums ? "Drums copy only onto drums" : "Only drums copy onto drums");
+        if (a.sections[(size_t) fromSection].modeFor (from.role).isEmpty())
+            return say ("The " + from.role + " doesn't play in that " + a.sections[(size_t) fromSection].name + ": nothing to copy");
+        // the notes as that box plays them, as the other part's own pattern there (the box switched on)
+        const auto kit = drumNotesFor (*pal, catalog.get());
+        auto pattern = proc.song.patternAt (fromSection, from, kit);
+        MapStep step { a, std::make_shared<PatternBook> (proc.song.patterns) };
+        proc.song.storePattern (toSection, to, pattern);
+        undos.push_back (std::move (step));
+        if (undos.size() > 200) undos.erase (undos.begin());
+        redos.clear();
+        lastCell = { -1, -1 };
+        undoFor = a.signature;
+        note = "The " + from.role + " in the " + a.sections[(size_t) fromSection].name + " copied to the " + to.role + " in the "
+               + a.sections[(size_t) toSection].name + " (every " + a.sections[(size_t) toSection].patternFor (to.role) + " plays it; UNDO takes it back)";
+        changed();
+        return true;
+    }
+
     void ArrangePage::copyChords (int section, juce::Rectangle<int> near)
     {
         const auto& a = proc.song.arrangement;
@@ -1488,9 +1533,11 @@ namespace ss::ui
     {
         grid.clearPicked();                                  // (the sections move: the highlights would land elsewhere)
         if (undos.empty()) return;
-        redos.push_back (proc.song.arrangement);
-        proc.song.arrangement = undos.back();
+        auto step = undos.back();
         undos.pop_back();
+        redos.push_back ({ proc.song.arrangement, step.patterns != nullptr ? std::make_shared<PatternBook> (proc.song.patterns) : nullptr });
+        proc.song.arrangement = step.map;
+        if (step.patterns != nullptr) proc.song.patterns = *step.patterns;
         lastCell = { -1, -1 };
         changed();
     }
@@ -1499,9 +1546,11 @@ namespace ss::ui
     {
         grid.clearPicked();                                  // (the sections move: the highlights would land elsewhere)
         if (redos.empty()) return;
-        undos.push_back (proc.song.arrangement);
-        proc.song.arrangement = redos.back();
+        auto step = redos.back();
         redos.pop_back();
+        undos.push_back ({ proc.song.arrangement, step.patterns != nullptr ? std::make_shared<PatternBook> (proc.song.patterns) : nullptr });
+        proc.song.arrangement = step.map;
+        if (step.patterns != nullptr) proc.song.patterns = *step.patterns;
         lastCell = { -1, -1 };
         changed();
     }
@@ -1580,7 +1629,13 @@ namespace ss::ui
             g.setFont (sans (12.5f));
             const auto hint = proc.songFollowsDaw() ? "Playing along with " + dawName + ": move it with " + dawName + "'s own buttons"
                                                     : juce::String ("Click the bar ruler to move the playhead");
-            if (juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), hint) <= transportHint.getWidth() || proc.songFollowsDaw())
+            if (note.isNotEmpty() && ! proc.songFollowsDaw())
+            {
+                // what just happened (a box copied, or why not)
+                g.setColour (p.gold);
+                g.drawFittedText (note, transportHint.toNearestInt(), juce::Justification::centredLeft, 2, 0.85f);
+            }
+            else if (juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), hint) <= transportHint.getWidth() || proc.songFollowsDaw())
                 g.drawText (hint, transportHint, juce::Justification::centredLeft, true);
         }
 

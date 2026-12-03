@@ -4004,6 +4004,30 @@ namespace
                         bool gone = true;
                         for (auto& pl : proc.song.palettes) for (auto& sl : pl.slots) gone = gone && sl.part.role != role;
                         check (gone && proc.song.addedParts.empty(), "taken away again: gone from every palette");
+                        {
+                            // a box dragged onto another: the bass's first hook copied to the pad's verse; drums onto keys: no; UNDO
+                            const int hook = 1, verse = 2;
+                            int bassI = -1, padI = -1, drumsI = -1;
+                            for (size_t k = 0; k < ar.getArrangement().sections.size(); ++k) {}
+                            const auto* pl = proc.song.currentPalette();
+                            const auto ap = ss::arrangementParts (*pl, cat.get());
+                            for (size_t k = 0; k < ap.size(); ++k)
+                            {
+                                if (ap[k].type == ss::PartType::bass) bassI = (int) k;
+                                if (ap[k].type == ss::PartType::pad && padI < 0) padI = (int) k;
+                                if (ap[k].type == ss::PartType::drums) drumsI = (int) k;
+                            }
+                            const auto kit = ss::drumNotesFor (*pl, cat.get());
+                            const auto bassHook = proc.song.patternAt (hook, ap[(size_t) bassI], kit).notes;
+                            const bool copied = bassI >= 0 && padI >= 0 && ar.copyBox (hook, bassI, verse, padI);
+                            const auto padVerse = proc.song.patternAt (verse, ap[(size_t) padI], kit).notes;
+                            const bool on = proc.song.arrangement.sections[verse].modeFor (ap[(size_t) padI].role).isNotEmpty();
+                            const bool refused = drumsI >= 0 && ! ar.copyBox (hook, drumsI, verse, padI) && ar.getNote().contains ("drums");
+                            ar.undo();
+                            const bool undone = ! proc.song.isMine (verse, ap[(size_t) padI].role) || proc.song.patternAt (verse, ap[(size_t) padI], kit).notes != padVerse;
+                            check (copied && padVerse == bassHook && ! bassHook.empty() && on && refused && undone,
+                                   "a box dropped on another: the bass's hook copied to the pad's verse (switched on); drums don't go onto the pad; UNDO takes it back");
+                        }
                         ar.addPart ("Strings");                              // (the picture: a strings part added)
                         ar.refresh();
                     }

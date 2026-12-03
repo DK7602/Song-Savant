@@ -159,6 +159,10 @@ namespace ss::ui
         void setLooping (bool on);                           // LOOP (off -> on: round the section the playhead's in, unless set)
         void loopSection (int section);                      // a section's menu: "Loop this section"
         void copyChords (int section, juce::Rectangle<int> near);
+        // A box dragged onto another box: that part's notes in that section, copied there (the box switched on). Drums
+        // only onto drums. One step for UNDO. False (and a note) when it can't.
+        bool copyBox (int fromSection, int fromPart, int toSection, int toPart);
+        juce::String getNote() const                         { return note; }
         void addPartMenu (juce::Rectangle<int> screenArea);  // + ADD PART: a kind of part (or take one you added away)
         juce::String addPart (const juce::String& kind);     // (also the tests) its name
         void removePart (const juce::String& role);   // "Copy its chords to...": tick the sections that get them
@@ -181,7 +185,11 @@ namespace ss::ui
         void changed();
         void edit (const std::function<void (Arrangement&)>&);   // a change to the map, remembered for UNDO
         void updateUndoButtons();
-        std::vector<Arrangement> undos, redos;
+        // a step for UNDO: the map before it, and your patterns before it when the step changed them (a box copied)
+        struct MapStep { Arrangement map; std::shared_ptr<PatternBook> patterns; };
+        std::vector<MapStep> undos, redos;
+        juce::File lastDragFile;                             // the box dragged out last (dropped back on the map: a copy)
+        juce::Point<int> lastDragCell { -1, -1 };
         juce::String undoFor;                                // the arrangement the steps belong to (a new palette forgets them)
         juce::Point<int> lastCell { -1, -1 };                // the box clicked last (a double-click takes it back)
 
@@ -211,5 +219,6 @@ namespace ss::ui
         juce::Rectangle<float> topPanel, titleArea, tipsArea, emptyArea, transportInfo, transportHint;
         juce::String shownPosition;
         bool hasPalette = false, wasPlaying = false;
+        juce::String note;                                   // what just happened (a box copied, or why not), under the transport
     };
 }
