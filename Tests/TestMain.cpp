@@ -3967,6 +3967,46 @@ namespace
                         ar.toggleSolo (4);
                         check (! ar.getGrid().partHeard (0) && ar.getGrid().partHeard (2) && ar.getGrid().partHeard (4), "S on two tracks: the rest are silent");
                     }
+                    if (name == "arrange-add-part")
+                    {
+                        // + ADD PART: a second lead (its own card of sounds), the map kept; saved; NEW PALETTES keeps it; take it away
+                        auto& ar = e->getView().getArrange();
+                        ar.refresh();
+                        auto* pal = proc.song.currentPalette();
+                        const size_t before = pal != nullptr ? pal->slots.size() : 0;
+                        const auto mapBefore = proc.song.arrangement.toXml()->toString();
+                        const auto role = ar.addPart ("Lead");
+                        pal = proc.song.currentPalette();
+                        const ss::PaletteSlot* added = nullptr;
+                        if (pal != nullptr) for (auto& sl : pal->slots) if (sl.part.role == role) added = &sl;
+                        bool kept = proc.song.arrangement.sections.size() > 0;
+                        {
+                            // every section and every old part's boxes as they were
+                            const auto before2 = ss::Arrangement::fromXml (*juce::parseXML (mapBefore));
+                            kept = kept && before2.sections.size() == proc.song.arrangement.sections.size();
+                            for (size_t i = 0; kept && i < before2.sections.size(); ++i)
+                                for (auto& [r, mode] : before2.sections[i].play) kept = kept && proc.song.arrangement.sections[i].modeFor (r) == mode;
+                        }
+                        const bool everyPalette = [&] { for (auto& pl : proc.song.palettes) { bool has = false; for (auto& sl : pl.slots) has = has || sl.part.role == role; if (! has) return false; } return true; }();
+                        check (role.startsWith ("Lead") && pal != nullptr && pal->slots.size() == before + 1 && added != nullptr && added->pick.isValid()
+                                   && kept && everyPalette && ss::partTypeFor (added->part) == ss::PartType::hook,
+                               "+ ADD PART: " + role + " joins every palette with sounds from the library (" + juce::String (added != nullptr ? added->numOptions() : 0)
+                               + " to choose from); the map is kept");
+                        ss::SongSession back;
+                        back.fromXml (*proc.song.toXml());
+                        const auto cat = proc.catalog.catalog();
+                        proc.song.newPalettes (*cat);
+                        bool afterNew = false;
+                        if (auto* np = proc.song.currentPalette()) for (auto& sl : np->slots) afterNew = afterNew || sl.part.role == role;
+                        check (back.addedParts.size() == 1 && back.addedParts[0].role == role && back.addedParts[0].kind == "Lead" && afterNew,
+                               "the added part is saved with the song, and NEW PALETTES keeps it");
+                        ar.removePart (role);
+                        bool gone = true;
+                        for (auto& pl : proc.song.palettes) for (auto& sl : pl.slots) gone = gone && sl.part.role != role;
+                        check (gone && proc.song.addedParts.empty(), "taken away again: gone from every palette");
+                        ar.addPart ("Strings");                              // (the picture: a strings part added)
+                        ar.refresh();
+                    }
                     if (name == "arrange-copy-chords")
                     {
                         // (the picture: Copy its chords to..., open on the first hook, one section ticked)
@@ -4278,6 +4318,7 @@ namespace
         shoot ("arrange-blank-map", false, 1240, 820, 5, {}, "trap 142 BPM in A minor");
         shoot ("arrange-copy-chords", false, 1240, 820, 5, {}, "trap 142 BPM in A minor");
         shoot ("arrange-mix", false, 1240, 820, 5, {}, "trap 142 BPM in A minor");
+        shoot ("arrange-add-part", false, 1240, 820, 5, {}, "trap 142 BPM in A minor");
         shoot ("arrange-solo", false, 1240, 820, 5, {}, "trap 142 BPM in A minor");
         shoot ("favorites", false, 1240, 820, 6, {}, "dark moody trap, 142 BPM in A minor");
         shoot ("song-drum-map", false, 1240, 820, 0, {}, "warm modern country, 96 BPM in G major");

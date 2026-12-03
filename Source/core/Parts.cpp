@@ -1,4 +1,5 @@
 #include "Parts.h"
+#include <map>
 
 namespace ss
 {
@@ -224,5 +225,37 @@ namespace ss
                 p.avoid.removeString (w);   // what you asked for is never held against a sound
             }
         return parts;
+    }
+
+    juce::StringArray addablePartKinds()
+    {
+        return { "Drums", "Percussion", "Bass", "Keys", "Pad", "Lead", "Guitar", "Strings", "Brass", "Pluck", "Vocal", "Synth" };
+    }
+
+    PartSpec addedPartSpec (const SongBrief& b, const juce::String& kind, const juce::String& role)
+    {
+        // the kinds of sound for each kind of part, best first
+        static const std::map<juce::String, std::vector<Kind>> kindsOf {
+            { "Drums", { Kind::drums, Kind::percussion } },   { "Percussion", { Kind::percussion, Kind::drums } },
+            { "Bass", { Kind::bass } },                       { "Keys", { Kind::piano, Kind::keys, Kind::organ } },
+            { "Pad", { Kind::pad, Kind::strings, Kind::synth } }, { "Lead", { Kind::lead, Kind::synth, Kind::pluck } },
+            { "Guitar", { Kind::guitar } },                   { "Strings", { Kind::strings, Kind::pad } },
+            { "Brass", { Kind::brass, Kind::woodwinds } },    { "Pluck", { Kind::pluck, Kind::lead } },
+            { "Vocal", { Kind::vocal } },                     { "Synth", { Kind::synth, Kind::keys, Kind::lead } } };
+        PartSpec spec;
+        spec.role = role;
+        const auto it = kindsOf.find (kind);
+        spec.kinds = it != kindsOf.end() ? it->second : std::vector<Kind> { Kind::other };
+        // like the style's own part of that kind, when it has one (its wanted and unwanted words)
+        for (auto& p : partsFor (b))
+            if (! p.kinds.empty() && p.kinds.front() == spec.kinds.front())
+            {
+                spec.want = p.want;
+                spec.avoid = p.avoid;
+                spec.note = p.note;
+                break;
+            }
+        spec.hint = "Your own " + kind.toLowerCase() + " part (added on ARRANGE)";
+        return spec;
     }
 }

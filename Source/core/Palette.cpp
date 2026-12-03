@@ -124,7 +124,8 @@ namespace ss
 
     std::vector<Palette> makePalettes (const Catalog& c, const SongBrief& brief, const PaletteOptions& opt, const std::vector<PaletteSlot>& keep)
     {
-        const auto parts = partsFor (brief);
+        auto parts = opt.onlyExtraParts ? std::vector<PartSpec>() : partsFor (brief);
+        parts.insert (parts.end(), opt.extraParts.begin(), opt.extraParts.end());
         std::mt19937 rng (opt.seed);
 
         // every part's candidates, best first

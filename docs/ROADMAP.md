@@ -667,6 +667,14 @@ Built in steps, each one a build the owner can try:
     beat rename the strip there (`chordFromNotes`: exact pitch classes, the bass as the root first, then the
     plainest name; `setBeatChord`, without moving any notes).
   - Every key on the keyboard has its name (C's and the key note bold).
+- **+ ADD PART** *(1.20.0; the owner: "add a part option that matches the add a section look ... add a lead or bass or
+  separate drums, then on the song page it populates that card with the sound options for that part")*: a dashed
+  box over the parts' names (`ArrangementGrid::addPartArea`, `onAddPart`) with the kinds (`addablePartKinds`) and
+  "Take away a part you added". `SongSession::addedParts` (role + kind, saved as "AddedPart"); `addedPartSpec` makes
+  its PartSpec (the kinds of sound for that kind, the style's own part's words when it has one); `PaletteOptions::
+  extraParts` puts them in every palette `makePalettes` makes (find, NEW PALETTES, restore), and `addPart` gives
+  the palettes already there a slot each (`onlyExtraParts`). `keepArrangement` re-signs the map (and the one put
+  aside) for the new parts so it isn't remade: the new part plays nowhere until you switch its boxes on.
 - **Dragging what you choose, every section a tab, Cubase's note names** *(1.19.0; the owner: on ARRANGE "use the right
   mouse button to highlight all sections for a part ... all highlighted sections transport to the DAW"; in the piano
   roll "right click the drag and drop ... check which sections to drag"; "all sections of the part need to show up

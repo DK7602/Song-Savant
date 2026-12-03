@@ -67,6 +67,8 @@ namespace ss::ui
         void showMove (int section, int gap, float x = -1.0f);
         int gapAt (float x) const;                                 // the place between sections nearest x
         juce::Rectangle<float> addArea() const;                    // + ADD SECTION, after the last section
+        juce::Rectangle<float> addPartArea() const;                // + ADD PART, over the parts' names
+        std::function<void (juce::Rectangle<int> screenArea)> onAddPart;
         static constexpr float addW = 124.0f;
 
         // SHOW ME (COACH MY SONG): a gold frame round a section for a few seconds
@@ -94,7 +96,7 @@ namespace ss::ui
         double playhead = -1.0;
         bool playheadMoving = false, onRuler = false;
         int hoverSection = -1, hoverPart = -1;
-        bool hoverHeader = false, hoverRuler = false, hoverAdd = false;
+        bool hoverHeader = false, hoverRuler = false, hoverAdd = false, hoverAddPart = false;
         int highlighted = -1, highlights = 0;
         const juce::StringArray* mutedParts = nullptr;
         const juce::StringArray* soloedParts = nullptr;
@@ -156,7 +158,10 @@ namespace ss::ui
         void toggleSolo (int part);                          // a track's S
         void setLooping (bool on);                           // LOOP (off -> on: round the section the playhead's in, unless set)
         void loopSection (int section);                      // a section's menu: "Loop this section"
-        void copyChords (int section, juce::Rectangle<int> near);   // "Copy its chords to...": tick the sections that get them
+        void copyChords (int section, juce::Rectangle<int> near);
+        void addPartMenu (juce::Rectangle<int> screenArea);  // + ADD PART: a kind of part (or take one you added away)
+        juce::String addPart (const juce::String& kind);     // (also the tests) its name
+        void removePart (const juce::String& role);   // "Copy its chords to...": tick the sections that get them
         void copyChordsTo (int section, const juce::StringArray& names);   // (one step for UNDO; your notes there follow)
         PickSectionsPanel& getCopyChordsPanel()              { return copyPanel; }
         void blankMap();                                     // BLANK MAP: a blank song (or, in one, its map emptied: UNDO)

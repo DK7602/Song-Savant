@@ -21,9 +21,66 @@ namespace ss
         brief = makeBrief();
         seed = 1;
         partsSeed = 1;
-        palettes = makePalettes (c, brief, { 3, 6, seed });
+        palettes = makePalettes (c, brief, { 3, 6, seed, addedSpecs() });
         current = 0;
         pending.reset();
+    }
+
+    std::vector<PartSpec> SongSession::addedSpecs() const
+    {
+        const auto b = makeBrief();
+        std::vector<PartSpec> out;
+        for (auto& a : addedParts) out.push_back (addedPartSpec (b, a.kind, a.role));
+        return out;
+    }
+
+    juce::String SongSession::addPart (const Catalog& c, const juce::String& kind)
+    {
+        if (palettes.empty() || ! addablePartKinds().contains (kind)) return {};
+        // a name no part has yet
+        auto taken = [this] (const juce::String& r)
+        {
+            for (auto& p : palettes) for (auto& s : p.slots) if (s.part.role.equalsIgnoreCase (r)) return true;
+            return false;
+        };
+        juce::String role = kind;
+        for (int n = 2; taken (role); ++n) role = kind + " " + juce::String (n);
+        const auto spec = addedPartSpec (makeBrief(), kind, role);
+        // its sounds, a take for each palette
+        const auto more = makePalettes (c, makeBrief(), { (int) palettes.size(), 6, seed, { spec }, true });
+        for (size_t i = 0; i < palettes.size() && i < more.size(); ++i)
+            if (! more[i].slots.empty()) palettes[i].slots.push_back (more[i].slots.front());
+        addedParts.push_back ({ role, kind });
+        keepArrangement (c);
+        return role;
+    }
+
+    void SongSession::removePart (const Catalog& c, const juce::String& role)
+    {
+        const auto before = addedParts.size();
+        addedParts.erase (std::remove_if (addedParts.begin(), addedParts.end(), [&role] (const AddedPart& a) { return a.role == role; }), addedParts.end());
+        if (addedParts.size() == before) return;
+        for (auto& p : palettes)
+            p.slots.erase (std::remove_if (p.slots.begin(), p.slots.end(), [&role] (const PaletteSlot& s) { return s.part.role == role; }), p.slots.end());
+        for (auto& s : arrangement.sections) s.play.erase (role);
+        keepArrangement (c);
+    }
+
+    void SongSession::keepArrangement (const Catalog& c)
+    {
+        // the parts changed, the map stays: it's made for these parts now (both the map and the one put aside)
+        auto* pal = currentPalette();
+        if (pal == nullptr) return;
+        const auto parts = arrangementParts (*pal, &c);
+        auto fix = [this, &parts] (Arrangement& a)
+        {
+            if (a.empty()) return;
+            auto shape = a.shape;
+            if (shape == SongShape::keyCompass && form.sections.isEmpty()) shape = SongShape::full;
+            a.signature = arrangementSignature (makeBrief(), parts, keyCompassShape(), shape);
+        };
+        fix (arrangement);
+        fix (arrangementAside);
     }
 
     void SongSession::newPalettes (const Catalog& c)
@@ -34,7 +91,7 @@ namespace ss
             for (auto& s : p->slots)
                 if (s.locked) keep.push_back (s);
         ++seed;
-        palettes = makePalettes (c, brief, { 3, 6, seed }, keep);
+        palettes = makePalettes (c, brief, { 3, 6, seed, addedSpecs() }, keep);
         current = 0;
     }
 
@@ -282,6 +339,12 @@ namespace ss
         if (savedAs.isNotEmpty()) x->setAttribute ("savedAs", savedAs);
         if (! coachDismissed.isEmpty()) x->setAttribute ("coachDismissed", coachDismissed.joinIntoString ("|"));
         if (! mutedParts.isEmpty()) x->setAttribute ("muted", mutedParts.joinIntoString ("|"));
+        for (auto& a : addedParts)
+        {
+            auto* ax = x->createNewChildElement ("AddedPart");
+            ax->setAttribute ("role", a.role);
+            ax->setAttribute ("kind", a.kind);
+        }
         if (! soloedParts.isEmpty()) x->setAttribute ("soloed", soloedParts.joinIntoString ("|"));
         if (loopTo > loopFrom) x->setAttribute ("loop", juce::String (loopFrom) + " " + juce::String (loopTo) + (looping ? " on" : ""));
         if (! arrangement.empty()) x->addChildElement (arrangement.toXml().release());
@@ -341,6 +404,10 @@ namespace ss
         savedAs = x.getStringAttribute ("savedAs");
         coachDismissed = juce::StringArray::fromTokens (x.getStringAttribute ("coachDismissed"), "|", "");
         coachDismissed.removeEmptyStrings();
+        addedParts.clear();
+        for (auto* ax : x.getChildWithTagNameIterator ("AddedPart"))
+            if (addablePartKinds().contains (ax->getStringAttribute ("kind")) && ax->getStringAttribute ("role").isNotEmpty())
+                addedParts.push_back ({ ax->getStringAttribute ("role"), ax->getStringAttribute ("kind") });
         mutedParts = juce::StringArray::fromTokens (x.getStringAttribute ("muted"), "|", "");
         mutedParts.removeEmptyStrings();
         soloedParts = juce::StringArray::fromTokens (x.getStringAttribute ("soloed"), "|", "");
@@ -400,7 +467,7 @@ namespace ss
                     s.locked = true;
                     keep.push_back (s);
                 }
-        palettes = makePalettes (c, brief, { 3, 6, seed }, keep);
+        palettes = makePalettes (c, brief, { 3, 6, seed, addedSpecs() }, keep);
 
         int pi = 0;
         for (auto* px : pending->getChildWithTagNameIterator ("Palette"))

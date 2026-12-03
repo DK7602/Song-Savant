@@ -22,6 +22,11 @@ namespace ss
 
     std::vector<PartSpec> partsFor (const SongBrief&);
 
+    // ARRANGE's + ADD PART: the kinds of part you can add, and one made for the song (like the style's own part of
+    // that kind when it has one, its words included); `role` is its name ("Lead 2")
+    juce::StringArray addablePartKinds();             // "Drums", "Percussion", "Bass", "Keys", "Pad", "Lead"...
+    PartSpec addedPartSpec (const SongBrief&, const juce::String& kind, const juce::String& role);
+
     // Opposites of describing words: asking for "warm" counts against "cold" and "harsh"
     juce::StringArray oppositesOf (const juce::String& word);
 }

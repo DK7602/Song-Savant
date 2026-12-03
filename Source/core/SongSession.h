@@ -81,6 +81,15 @@ namespace ss
         double loopFrom = 0.0, loopTo = 0.0;
 
         SongBrief makeBrief() const;                  // the description, with the form's choices on top
+        // Parts you added (ARRANGE's + ADD PART): their names and kinds, saved with the song; every palette has them
+        struct AddedPart { juce::String role, kind; };
+        std::vector<AddedPart> addedParts;
+        std::vector<PartSpec> addedSpecs() const;
+        // Adds a part of this kind ("Lead": "Lead 2" when there's a Lead) to every palette, with sounds from the
+        // library; the map keeps everything you did (the new part plays nowhere yet). Returns its name ("" none).
+        juce::String addPart (const Catalog&, const juce::String& kind);
+        void removePart (const Catalog&, const juce::String& role);   // one you added
+        void keepArrangement (const Catalog&);        // (the parts changed: the map is theirs now, kept as it is)
         void find (const Catalog&);                   // fresh palettes for the form
         void newPalettes (const Catalog&);            // new takes; locked parts of the current palette stay
         Palette* currentPalette()                     { return current >= 0 && current < (int) palettes.size() ? &palettes[(size_t) current] : nullptr; }

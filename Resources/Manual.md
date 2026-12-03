@@ -257,6 +257,7 @@ The ARRANGE page lays your palette's parts out across the whole song. Make your 
 - **Click a box** to switch a part on or off in that section.
 - **Double-click a box** (any part, the drums too) to open that part of that section in the piano roll.
 - **Drag a box** into your DAW for just that part in that section, or **drag a part's name** (on the left) for that part across the whole song, with the section markers.
+- **+ ADD PART** (the dashed box over the parts' names) adds a part: Drums, Percussion, Bass, Keys, Pad, Lead, Guitar, Strings, Brass, Pluck, Vocal or Synth. It's named after its kind ("Lead 2" when there's a Lead already), gets its own row (empty: click its boxes to bring it in), its own colour, M and S, its own tab in the piano roll, and **its own card on the SONG page** with sounds from your library to choose from, like the other cards. It's in every palette, NEW PALETTES keeps it, and it's saved with the song. **Take away a part you added** (in the same menu) removes it again.
 - **Highlight boxes with the right button:** right-click a box to highlight it (a white frame; right-click it again to let it go), **right-drag** along boxes to highlight them all, or **right-click a part's name** to highlight every section it plays in (again: none). **Drag any highlighted box** into your DAW and all the highlighted boxes go together: a track per part, each section in its place in the song (from bar 1, so drop it at the start). **Esc** lets them all go.
 - **A pencil** on a box means it plays your own pattern (from the piano roll). **A star** means that section has a pattern of its own (MAKE ONE DIFFERENT).
 - **The drums** step through no drums, **light**, **groove**, **build** and **full** as you click: light is a sparse pattern, groove the main beat, build adds energy into the next section, and full is everything with a crash.
@@ -689,6 +690,7 @@ In Cubase (or any VST3 DAW), add Song Savant on an instrument track: it's in the
 | Put a chord (or one note) on any beat | The piano roll: click that beat along the top, pick Put in a chord or Put in one note, then the chord |
 | Set a section to an exact length | ARRANGE: right-click it, then Type the number of bars... |
 | Build a map from scratch | ARRANGE: BLANK MAP |
+| Add another part (a second lead, more drums...) | ARRANGE: + ADD PART (over the parts' names); its card is on SONG |
 | Mute or solo a track | ARRANGE: M or S next to its name |
 | See other parts clearly while you write | The piano roll: right-click GHOSTS, then tick the parts |
 | Loop part of the song | ARRANGE: LOOP, then drag the gold ends on the bar ruler (or right-click a section: Loop this section) |

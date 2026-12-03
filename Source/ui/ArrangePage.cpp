@@ -116,6 +116,11 @@ namespace ss::ui
         return { columnX.back() + columnW.back() + 6.0f, rulerH + 2.0f, addW - 12.0f, headerH - rulerH - 4.0f };
     }
 
+    juce::Rectangle<float> ArrangementGrid::addPartArea() const
+    {
+        return { 8.0f, rulerH + 6.0f, labelW - 26.0f, headerH - rulerH - 14.0f };
+    }
+
     void ArrangementGrid::highlight (int section)
     {
         highlighted = section;
@@ -246,6 +251,15 @@ namespace ss::ui
         hitTestAt (e.position, s, p, h);
         const bool ruler = e.position.y < rulerH && e.position.x >= labelW && ! columnX.empty();
         const bool add = addArea().contains (e.position);
+        const bool addPart = addPartArea().contains (e.position);
+        if (addPart != hoverAddPart)
+        {
+            hoverAddPart = addPart;
+            setMouseCursor (addPart ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
+            setTooltip (addPart ? "Add a part: another lead, bass, drums, keys, strings... (it gets a card of sounds on SONG)" : juce::String());
+            repaint();
+        }
+        if (addPart) return;
         if (s != hoverSection || p != hoverPart || h != hoverHeader || ruler != hoverRuler || add != hoverAdd)
         {
             hoverSection = s;
@@ -323,6 +337,13 @@ namespace ss::ui
             }
         }
 
+        // + ADD PART: the kinds of part
+        if (addPartArea().contains (e.position) && onAddPart)
+        {
+            menuShown = true;
+            onAddPart (localAreaToGlobal (addPartArea().toNearestInt()));
+            return;
+        }
         // + ADD SECTION: the menu to add one at the end
         if (! onRuler && arr != nullptr && addArea().contains (e.position) && onSection)
         {
@@ -624,6 +645,21 @@ namespace ss::ui
             }
         }
 
+        // + ADD PART, over the parts' names
+        {
+            const auto add = addPartArea();
+            juce::Path box, dashed;
+            box.addRoundedRectangle (add, 8.0f);
+            const float dashes[] = { 6.0f, 5.0f };
+            juce::PathStrokeType (1.5f).createDashedStroke (dashed, box, dashes, 2);
+            g.setColour (hoverAddPart ? pl.purple.withAlpha (0.3f) : pl.panelHi.withAlpha (0.25f));
+            g.fillRoundedRectangle (add, 8.0f);
+            g.setColour (pl.gold.withAlpha (hoverAddPart ? 1.0f : 0.7f));
+            g.fillPath (dashed);
+            g.setFont (sans (12.5f, true));
+            g.drawFittedText ("+ ADD\nPART", add.reduced (6.0f).toNearestInt(), juce::Justification::centred, 2);
+        }
+
         // + ADD SECTION, after the last one
         if (const auto add = addArea(); ! add.isEmpty())
         {
@@ -754,6 +790,7 @@ namespace ss::ui
         loopBtn.onClick = [this] { setLooping (! proc.song.looping); };
         addChildComponent (loopBtn);
         grid.onMute = [this] (int part) { toggleMute (part); };
+        grid.onAddPart = [this] (juce::Rectangle<int> area) { addPartMenu (area); };
         grid.onDragPicked = [this]
         {
             if (const auto f = writePicked(); f.existsAsFile())
@@ -1283,6 +1320,56 @@ namespace ss::ui
         grid.setLoop (proc.song.looping, proc.song.loopFrom, proc.song.loopTo);
         loopBtn.setToggleState (proc.song.looping, juce::dontSendNotification);
         proc.songMixChanged();
+    }
+
+    void ArrangePage::addPartMenu (juce::Rectangle<int> area)
+    {
+        juce::PopupMenu m;
+        m.addSectionHeader ("ADD A PART (IT GETS A CARD OF SOUNDS ON SONG)");
+        const auto kinds = addablePartKinds();
+        for (int i = 0; i < kinds.size(); ++i) m.addItem (1 + i, kinds[i]);
+        if (! proc.song.addedParts.empty())
+        {
+            juce::PopupMenu remove;
+            for (int i = 0; i < (int) proc.song.addedParts.size(); ++i) remove.addItem (100 + i, proc.song.addedParts[(size_t) i].role);
+            m.addSeparator();
+            m.addSubMenu ("Take away a part you added", remove);
+        }
+        juce::StringArray added;
+        for (auto& a : proc.song.addedParts) added.add (a.role);
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withTargetScreenArea (area),
+                         [safe = juce::Component::SafePointer<ArrangePage> (this), kinds, added] (int r)
+        {
+            if (safe == nullptr || r <= 0) return;
+            if (r >= 100 && r - 100 < added.size()) safe->removePart (added[r - 100]);
+            else if (r - 1 < kinds.size()) safe->addPart (kinds[r - 1]);
+        });
+    }
+
+    juce::String ArrangePage::addPart (const juce::String& kind)
+    {
+        if (catalog == nullptr) catalog = proc.catalog.catalog();
+        if (catalog == nullptr) return {};
+        const auto role = proc.song.addPart (*catalog, kind);
+        if (role.isEmpty()) return {};
+        undos.clear();                                       // (the map's steps were for the parts before)
+        redos.clear();
+        changed();
+        undoFor = proc.song.arrangement.signature;
+        return role;
+    }
+
+    void ArrangePage::removePart (const juce::String& role)
+    {
+        if (catalog == nullptr) catalog = proc.catalog.catalog();
+        if (catalog == nullptr) return;
+        proc.song.mutedParts.removeString (role);
+        proc.song.soloedParts.removeString (role);
+        proc.song.removePart (*catalog, role);
+        undos.clear();
+        redos.clear();
+        changed();
+        undoFor = proc.song.arrangement.signature;
     }
 
     void ArrangePage::copyChords (int section, juce::Rectangle<int> near)
