@@ -667,6 +667,10 @@ Built in steps, each one a build the owner can try:
     beat rename the strip there (`chordFromNotes`: exact pitch classes, the bass as the root first, then the
     plainest name; `setBeatChord`, without moving any notes).
   - Every key on the keyboard has its name (C's and the key note bold).
+- **The parts' names stay put** *(1.22.1; the owner: "freeze this part column so I can still see as I scroll")*: the
+  map's names, M / S and + ADD PART are drawn over the scrolled map at the view's left (`ArrangementGrid::stickX`,
+  `paintOverChildren` -> `drawLabels`, an opaque column with a soft edge); their hit areas follow it, and boxes
+  under it can't be clicked. The view tells the map to redraw as it scrolls (`ArrangePage::ScrollView`).
 - **Deleting parts** *(1.22.0; the owner: "I need to be able to delete parts too, I added a part then changed my mind")*:
   a part's name's right-click is a menu now (Highlight all its sections, Delete this part, Bring back...); + ADD PART
   has Delete a part and Bring back a part you deleted. `SongSession::deletePart`: an added part goes (`removePart`);

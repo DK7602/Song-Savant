@@ -63,7 +63,7 @@ namespace ss::ui
         int s, p;
         bool h;
         hitTestAt ({ (float) x, (float) y }, s, p, h);
-        if (p < 0 && x < (int) labelW && y >= (int) headerH && parts != nullptr) { p = (int) (((float) y - headerH) / rowH); s = -1; }
+        if (p < 0 && (float) x - stickX() < labelW && y >= (int) headerH && parts != nullptr) { p = (int) (((float) y - headerH) / rowH); s = -1; }
         if (p >= (int) (parts != nullptr ? parts->size() : 0)) p = -1;
         if (s != dropSection || p != dropPart) { dropSection = s; dropPart = p; repaint(); }
     }
@@ -118,7 +118,7 @@ namespace ss::ui
 
     juce::Rectangle<float> ArrangementGrid::addPartArea() const
     {
-        return { 8.0f, rulerH + 6.0f, labelW - 26.0f, headerH - rulerH - 14.0f };
+        return { stickX() + 8.0f, rulerH + 6.0f, labelW - 26.0f, headerH - rulerH - 14.0f };
     }
 
     void ArrangementGrid::highlight (int section)
@@ -152,14 +152,97 @@ namespace ss::ui
         return section >= 0 && section < (int) columnX.size() ? columnX[(size_t) section] : -1.0f;
     }
 
+    float ArrangementGrid::stickX() const
+    {
+        if (auto* vp = findParentComponentOfClass<juce::Viewport>()) return (float) vp->getViewPositionX();
+        return 0.0f;
+    }
+
     void ArrangementGrid::paintOverChildren (juce::Graphics& g)
     {
-        if (highlighted < 0 || highlighted >= (int) columnX.size()) return;
-        const auto r = juce::Rectangle<float> (columnX[(size_t) highlighted], rulerH, columnW[(size_t) highlighted], (float) getHeight() - rulerH).reduced (1.5f);
-        g.setColour (pal().gold.withAlpha (0.12f));
-        g.fillRoundedRectangle (r, 8.0f);
-        g.setColour (pal().gold);
-        g.drawRoundedRectangle (r, 8.0f, 3.0f);
+        if (highlighted >= 0 && highlighted < (int) columnX.size())
+        {
+            const auto r = juce::Rectangle<float> (columnX[(size_t) highlighted], rulerH, columnW[(size_t) highlighted], (float) getHeight() - rulerH).reduced (1.5f);
+            g.setColour (pal().gold.withAlpha (0.12f));
+            g.fillRoundedRectangle (r, 8.0f);
+            g.setColour (pal().gold);
+            g.drawRoundedRectangle (r, 8.0f, 3.0f);
+        }
+        if (arr == nullptr || parts == nullptr || arr->empty()) return;
+        // the parts' names, frozen on the left while the sections scroll under them
+        const float stick = stickX();
+        juce::Graphics::ScopedSaveState keep (g);
+        const auto& pl = pal();
+        g.setGradientFill (juce::ColourGradient (pl.bgTop, 0.0f, 0.0f, pl.bgBottom, 0.0f, (float) getHeight(), false));
+        g.fillRect (juce::Rectangle<float> (stick, 0.0f, labelW, (float) getHeight()));
+        if (stick > 0.5f)
+        {
+            g.setColour (juce::Colours::black.withAlpha (0.35f));               // (a soft edge: the map goes under here)
+            g.fillRect (juce::Rectangle<float> (stick + labelW - 4.0f, 0.0f, 4.0f, (float) getHeight()));
+        }
+        g.addTransform (juce::AffineTransform::translation (stick, 0.0f));
+        drawLabels (g);
+    }
+
+    void ArrangementGrid::drawLabels (juce::Graphics& g)
+    {
+        const auto& pl = pal();
+        // the parts, down the left
+        for (size_t p = 0; p < parts->size(); ++p)
+        {
+            const auto& part = (*parts)[p];
+            {
+                // M and S
+                const bool m = mutedParts != nullptr && mutedParts->contains (part.role), so = soloedParts != nullptr && soloedParts->contains (part.role);
+                // (another track soloed: this one's M lights too, softer: it's silent because of the solo)
+                const bool bySolo = ! m && ! so && soloedParts != nullptr && ! soloedParts->isEmpty();
+                for (int k = 0; k < 2; ++k)
+                {
+                    const auto r = k == 0 ? muteArea ((int) p).translated (-stickX(), 0.0f) : soloArea ((int) p).translated (-stickX(), 0.0f);
+                    const bool on = k == 0 ? (m || bySolo) : so;
+                    const auto lit = k == 0 ? (bySolo ? pl.warn.withMultipliedSaturation (0.7f).withAlpha (0.6f) : pl.warn) : pl.good;
+                    g.setColour (on ? lit : pl.panelHi.withAlpha (0.8f));
+                    g.fillRoundedRectangle (r, 5.0f);
+                    g.setColour (on ? lit.brighter (0.3f) : pl.dim);
+                    g.drawRoundedRectangle (r, 5.0f, 1.0f);
+                    g.setColour (on ? pl.goldText : pl.muted);
+                    g.setFont (sans (11.5f, true));
+                    g.drawText (k == 0 ? "M" : "S", r, juce::Justification::centred, false);
+                }
+            }
+            auto row = juce::Rectangle<float> (0.0f, headerH + rowH * (float) p, labelW - 10.0f - 60.0f, rowH);
+            const auto colour = colourOfPart (*parts, p);
+            g.setColour (colour);
+            g.fillRoundedRectangle (row.removeFromLeft (4.0f).reduced (0.0f, 6.0f), 2.0f);
+            row.removeFromLeft (8.0f);
+            const auto role = part.role + (part.extra ? "  (extra)" : "");
+            const auto sound = part.label.fromFirstOccurrenceOf (" - ", false, false);
+            g.setColour (pl.text);
+            g.setFont (sans (13.5f, true));
+            g.drawText (role, row.withTrimmedBottom (sound.isNotEmpty() && rowH > 30.0f ? rowH * 0.42f : 0.0f), juce::Justification::centredLeft, true);
+            if (sound.isNotEmpty() && rowH > 30.0f)
+            {
+                g.setColour (pl.dim);
+                g.setFont (sans (11.0f));
+                g.drawText (sound, row.withTrimmedTop (rowH * 0.5f), juce::Justification::topLeft, true);
+            }
+        }
+
+        // + ADD PART, over the parts' names
+        {
+            const auto add = addPartArea().translated (-stickX(), 0.0f);
+            juce::Path box, dashed;
+            box.addRoundedRectangle (add, 8.0f);
+            const float dashes[] = { 6.0f, 5.0f };
+            juce::PathStrokeType (1.5f).createDashedStroke (dashed, box, dashes, 2);
+            g.setColour (hoverAddPart ? pl.purple.withAlpha (0.3f) : pl.panelHi.withAlpha (0.25f));
+            g.fillRoundedRectangle (add, 8.0f);
+            g.setColour (pl.gold.withAlpha (hoverAddPart ? 1.0f : 0.7f));
+            g.fillPath (dashed);
+            g.setFont (sans (12.5f, true));
+            g.drawFittedText ("+ ADD\nPART", add.reduced (6.0f).toNearestInt(), juce::Justification::centred, 2);
+        }
+
     }
 
     juce::Rectangle<float> ArrangementGrid::headerArea (int s) const
@@ -208,6 +291,7 @@ namespace ss::ui
         section = part = -1;
         header = false;
         if (arr == nullptr || parts == nullptr) return;
+        if (pos.x < stickX() + labelW) return;                             // (under the frozen names)
         for (size_t s = 0; s < columnX.size(); ++s)
             if (pos.x >= columnX[s] && pos.x < columnX[s] + columnW[s]) section = (int) s;
         if (section < 0 || pos.y < rulerH) { section = -1; return; }      // (the ruler: see mouseDown)
@@ -219,7 +303,7 @@ namespace ss::ui
     juce::Rectangle<float> ArrangementGrid::soloArea (int part) const
     {
         const float y = headerH + rowH * (float) part;
-        return { labelW - 10.0f - 26.0f, y + (rowH - 20.0f) * 0.5f, 24.0f, 20.0f };
+        return { stickX() + labelW - 10.0f - 26.0f, y + (rowH - 20.0f) * 0.5f, 24.0f, 20.0f };
     }
 
     juce::Rectangle<float> ArrangementGrid::muteArea (int part) const   { return soloArea (part).translated (-28.0f, 0.0f); }
@@ -249,7 +333,7 @@ namespace ss::ui
         int s, p;
         bool h;
         hitTestAt (e.position, s, p, h);
-        const bool ruler = e.position.y < rulerH && e.position.x >= labelW && ! columnX.empty();
+        const bool ruler = e.position.y < rulerH && e.position.x >= stickX() + labelW && ! columnX.empty();
         const bool add = addArea().contains (e.position);
         const bool addPart = addPartArea().contains (e.position);
         if (addPart != hoverAddPart)
@@ -268,7 +352,7 @@ namespace ss::ui
             hoverRuler = ruler;
             hoverAdd = add;
             setMouseCursor ((s >= 0 && (h || p >= 0)) || ruler || add ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
-            const int lp = parts != nullptr && e.position.x < labelW && e.position.y >= headerH ? (int) ((e.position.y - headerH) / rowH) : -1;
+            const int lp = parts != nullptr && e.position.x - stickX() < labelW && e.position.y >= headerH ? (int) ((e.position.y - headerH) / rowH) : -1;
             const bool onM = lp >= 0 && lp < (int) parts->size() && muteArea (lp).contains (e.position);
             const bool onS = lp >= 0 && lp < (int) parts->size() && soloArea (lp).contains (e.position);
             setTooltip (onM ? "M: mute this track while the song plays here (WHOLE SONG still has it)"
@@ -280,7 +364,7 @@ namespace ss::ui
                         : p >= 0 && parts != nullptr && (*parts)[(size_t) p].type == PartType::drums
                               ? "Click: no drums, light, groove, build, full  |  drag it into your DAW for just this bit"
                         : p >= 0 ? "Click: switch this part on or off here  |  double-click: the piano roll  |  right-click (or right-drag): highlight  |  drag it (or the highlighted ones) into your DAW"
-                        : e.position.x < labelW && e.position.y >= headerH ? "Drag a part's name into your DAW for the whole part  |  right-click: highlight all its sections, or delete it"
+                        : e.position.x - stickX() < labelW && e.position.y >= headerH ? "Drag a part's name into your DAW for the whole part  |  right-click: highlight all its sections, or delete it"
                         : juce::String());
             repaint();
         }
@@ -293,7 +377,7 @@ namespace ss::ui
         movingSection = moveGap = -1;
         loopDrag = 0;
         // a track's M or S
-        if (parts != nullptr && e.position.x < labelW && e.position.y >= headerH)
+        if (parts != nullptr && e.position.x - stickX() < labelW && e.position.y >= headerH)
         {
             const int p = (int) ((e.position.y - headerH) / rowH);
             if (p >= 0 && p < (int) parts->size())
@@ -302,7 +386,7 @@ namespace ss::ui
                 if (soloArea (p).expanded (2.0f).contains (e.position)) { menuShown = true; if (onSolo) onSolo (p); return; }
             }
         }
-        onRuler = e.position.y < rulerH && e.position.x >= labelW && ! columnX.empty();
+        onRuler = e.position.y < rulerH && e.position.x >= stickX() + labelW && ! columnX.empty();
         // LOOP: grab its start or end on the ruler to move it
         if (onRuler && loopOn)
         {
@@ -315,7 +399,7 @@ namespace ss::ui
         hitTestAt (e.position, pressSection, pressPart, h);
         pressHeader = h && pressSection >= 0;
         if (h) pressPart = -1;
-        pressLabel = e.position.x < labelW - 10.0f && e.position.y >= headerH && parts != nullptr
+        pressLabel = e.position.x - stickX() < labelW - 10.0f && e.position.y >= headerH && parts != nullptr
                      && (int) ((e.position.y - headerH) / rowH) < (int) parts->size();
         if (pressLabel) pressPart = (int) ((e.position.y - headerH) / rowH);
         draggedOut = false;
@@ -328,7 +412,7 @@ namespace ss::ui
             {
                 // its menu: highlight all its sections, or delete it
                 menuShown = true;
-                const auto row = juce::Rectangle<float> (0.0f, headerH + rowH * (float) pressPart, labelW - 10.0f, rowH);
+                const auto row = juce::Rectangle<float> (stickX(), headerH + rowH * (float) pressPart, labelW - 10.0f, rowH);
                 if (onPartMenu) onPartMenu (pressPart, localAreaToGlobal (row.toNearestInt()));
                 else pickPart (pressPart);
                 return;
@@ -530,7 +614,7 @@ namespace ss::ui
                 if (grid.dropPart < 0 || grid.dropSection < -1 || grid.columnX.empty()) return;
                 juce::Rectangle<float> r;
                 if (grid.dropSection >= 0) r = grid.cellArea (grid.dropSection, grid.dropPart);
-                else r = { 0.0f, headerH + grid.rowH * (float) grid.dropPart, labelW - 10.0f, grid.rowH };
+                else r = { grid.stickX(), headerH + grid.rowH * (float) grid.dropPart, labelW - 10.0f, grid.rowH };
                 g.setColour (pal().gold);
                 g.drawRoundedRectangle (r.expanded (1.0f), 6.0f, 2.5f);
             }
@@ -610,62 +694,6 @@ namespace ss::ui
                 g.fillRoundedRectangle (x - 3.0f, 1.0f, 6.0f, rulerH - 2.0f, 2.0f);
                 g.fillRect (x - 0.5f, rulerH, 1.0f, (float) getHeight() - rulerH);
             }
-        }
-
-        // the parts, down the left
-        for (size_t p = 0; p < parts->size(); ++p)
-        {
-            const auto& part = (*parts)[p];
-            {
-                // M and S
-                const bool m = mutedParts != nullptr && mutedParts->contains (part.role), so = soloedParts != nullptr && soloedParts->contains (part.role);
-                // (another track soloed: this one's M lights too, softer: it's silent because of the solo)
-                const bool bySolo = ! m && ! so && soloedParts != nullptr && ! soloedParts->isEmpty();
-                for (int k = 0; k < 2; ++k)
-                {
-                    const auto r = k == 0 ? muteArea ((int) p) : soloArea ((int) p);
-                    const bool on = k == 0 ? (m || bySolo) : so;
-                    const auto lit = k == 0 ? (bySolo ? pl.warn.withMultipliedSaturation (0.7f).withAlpha (0.6f) : pl.warn) : pl.good;
-                    g.setColour (on ? lit : pl.panelHi.withAlpha (0.8f));
-                    g.fillRoundedRectangle (r, 5.0f);
-                    g.setColour (on ? lit.brighter (0.3f) : pl.dim);
-                    g.drawRoundedRectangle (r, 5.0f, 1.0f);
-                    g.setColour (on ? pl.goldText : pl.muted);
-                    g.setFont (sans (11.5f, true));
-                    g.drawText (k == 0 ? "M" : "S", r, juce::Justification::centred, false);
-                }
-            }
-            auto row = juce::Rectangle<float> (0.0f, headerH + rowH * (float) p, labelW - 10.0f - 60.0f, rowH);
-            const auto colour = colourOfPart (*parts, p);
-            g.setColour (colour);
-            g.fillRoundedRectangle (row.removeFromLeft (4.0f).reduced (0.0f, 6.0f), 2.0f);
-            row.removeFromLeft (8.0f);
-            const auto role = part.role + (part.extra ? "  (extra)" : "");
-            const auto sound = part.label.fromFirstOccurrenceOf (" - ", false, false);
-            g.setColour (pl.text);
-            g.setFont (sans (13.5f, true));
-            g.drawText (role, row.withTrimmedBottom (sound.isNotEmpty() && rowH > 30.0f ? rowH * 0.42f : 0.0f), juce::Justification::centredLeft, true);
-            if (sound.isNotEmpty() && rowH > 30.0f)
-            {
-                g.setColour (pl.dim);
-                g.setFont (sans (11.0f));
-                g.drawText (sound, row.withTrimmedTop (rowH * 0.5f), juce::Justification::topLeft, true);
-            }
-        }
-
-        // + ADD PART, over the parts' names
-        {
-            const auto add = addPartArea();
-            juce::Path box, dashed;
-            box.addRoundedRectangle (add, 8.0f);
-            const float dashes[] = { 6.0f, 5.0f };
-            juce::PathStrokeType (1.5f).createDashedStroke (dashed, box, dashes, 2);
-            g.setColour (hoverAddPart ? pl.purple.withAlpha (0.3f) : pl.panelHi.withAlpha (0.25f));
-            g.fillRoundedRectangle (add, 8.0f);
-            g.setColour (pl.gold.withAlpha (hoverAddPart ? 1.0f : 0.7f));
-            g.fillPath (dashed);
-            g.setFont (sans (12.5f, true));
-            g.drawFittedText ("+ ADD\nPART", add.reduced (6.0f).toNearestInt(), juce::Justification::centred, 2);
         }
 
         // + ADD SECTION, after the last one
@@ -919,6 +947,7 @@ namespace ss::ui
                 juce::DragAndDropContainer::performExternalDragDropOfFiles ({ f.getFullPathName() }, false, &grid);
         };
         view.setComponentID ("map");
+        view.onScroll = [this] { grid.repaint(); };
         view.setViewedComponent (&grid, false);
         view.setScrollBarsShown (false, true);
         addAndMakeVisible (view);

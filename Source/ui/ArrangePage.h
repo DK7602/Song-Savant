@@ -77,6 +77,8 @@ namespace ss::ui
         int getHighlighted() const                                 { return highlighted; }
         float sectionX (int section) const;                        // where a section starts across the map (-1: none)
         void paintOverChildren (juce::Graphics&) override;
+        float stickX() const;                                      // how far the map has scrolled: the names stay there
+        void drawLabels (juce::Graphics&);
         juce::Rectangle<float> tutorialArea (const juce::String& key) const;   // (the video tutorial: header:N, cell:S:P, add)
 
     private:
@@ -210,7 +212,13 @@ namespace ss::ui
         TransportButton toStartBtn { Icon::toStart }, rewindBtn { Icon::rewind }, playBtn { Icon::play },
                         pauseBtn { Icon::pause }, forwardBtn { Icon::forward }, toEndBtn { Icon::toEnd };
         DragChip wholeSong { "WHOLE SONG", DragChip::Kind::midi };
-        juce::Viewport view;
+        // the map's scrolling, telling the map to redraw its frozen names
+        struct ScrollView : juce::Viewport
+        {
+            std::function<void()> onScroll;
+            void visibleAreaChanged (const juce::Rectangle<int>& r) override   { juce::Viewport::visibleAreaChanged (r); if (onScroll) onScroll(); }
+        };
+        ScrollView view;
         ArrangementGrid grid;
         BarsPrompt barsPrompt;
         PickSectionsPanel copyPanel;

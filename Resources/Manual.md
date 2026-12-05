@@ -191,7 +191,7 @@ You can hear your song's parts in Song Savant before dragging anything into your
 - **Moving the playhead while it plays** (any of the buttons, or the ruler) carries on playing from the new place, and STOP then goes back to there.
 - **Where you are:** the box next to the buttons shows the bar ("Bar 17 of 72"), the section you're in, and the time, with the song's length.
 - At the end of the song it stops by itself and the playhead goes back to where you started.
-- In a small window the map scrolls sideways. While it plays it follows the playhead.
+- In a small window the map scrolls sideways. While it plays it follows the playhead. The parts' names (with their M and S, and + ADD PART) stay put on the left while the sections scroll under them.
 - **M and S on each track** (next to its name): **M** mutes that track while the song plays here (orange); **S** solos it (green): only the soloed tracks play, and you can solo several; the other tracks' M lights up softer, to show they're silent because of the solo. A muted or left-out track's boxes go faint. They change while it plays, and they're saved with the song. The piano roll keeps them too while it plays **WITH THE BAND** (**ALONE** plays the part you're editing on its own). WHOLE SONG and the drags into your DAW still have every part.
 - **LOOP** (next to METRONOME) plays a stretch of the song round and round. The loop shows on the bar ruler between two gold ends: **drag an end** to move it (to a bar line). Switched on for the first time, it loops the section the playhead is in; **right-click a section > Loop this section** loops that one. PLAY starts at the loop's start when the playhead is outside it. LOOP off plays straight through again. It's saved with the song.
 
