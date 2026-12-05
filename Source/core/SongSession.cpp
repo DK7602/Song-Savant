@@ -21,7 +21,7 @@ namespace ss
         brief = makeBrief();
         seed = 1;
         partsSeed = 1;
-        palettes = makePalettes (c, brief, { 3, 6, seed, addedSpecs() });
+        palettes = makePalettes (c, brief, paletteOptions (3, seed));
         current = 0;
         pending.reset();
     }
@@ -53,6 +53,65 @@ namespace ss
         addedParts.push_back ({ role, kind });
         keepArrangement (c);
         return role;
+    }
+
+    PaletteOptions SongSession::paletteOptions (int count, juce::uint32 s) const
+    {
+        PaletteOptions o;
+        o.palettes = count;
+        o.alternatives = 6;
+        o.seed = s;
+        o.extraParts = addedSpecs();
+        o.dropRoles = deletedParts;
+        return o;
+    }
+
+    bool SongSession::deletePart (const Catalog& c, const juce::String& role)
+    {
+        auto* pal = currentPalette();
+        if (pal == nullptr || pal->slots.size() <= 1) return false;
+        bool there = false;
+        for (auto& sl : pal->slots) there = there || sl.part.role == role;
+        if (! there) return false;
+        for (auto& a : addedParts)
+            if (a.role == role) { removePart (c, role); return true; }
+        deletedParts.addIfNotAlreadyThere (role);
+        for (auto& p : palettes)
+            p.slots.erase (std::remove_if (p.slots.begin(), p.slots.end(), [&role] (const PaletteSlot& sl) { return sl.part.role == role; }), p.slots.end());
+        for (auto& sec : arrangement.sections) sec.play.erase (role);
+        mutedParts.removeString (role);
+        soloedParts.removeString (role);
+        keepArrangement (c);
+        return true;
+    }
+
+    void SongSession::bringBackPart (const Catalog& c, const juce::String& role)
+    {
+        if (! deletedParts.contains (role) || palettes.empty()) return;
+        deletedParts.removeString (role);
+        const auto b = makeBrief();
+        const auto band = partsFor (b);
+        for (size_t i = 0; i < band.size(); ++i)
+        {
+            if (band[i].role != role) continue;
+            auto o = paletteOptions ((int) palettes.size(), seed);
+            o.extraParts = { band[i] };
+            o.onlyExtraParts = true;
+            o.dropRoles.clear();
+            const auto more = makePalettes (c, b, o);
+            for (size_t k = 0; k < palettes.size() && k < more.size(); ++k)
+            {
+                if (more[k].slots.empty()) continue;
+                // back in its place among the style's parts
+                auto& slots = palettes[k].slots;
+                size_t at = 0;
+                for (size_t j = 0; j < i; ++j)
+                    for (size_t q = 0; q < slots.size(); ++q) if (slots[q].part.role == band[j].role) at = juce::jmax (at, q + 1);
+                slots.insert (slots.begin() + (long) juce::jmin (at, slots.size()), more[k].slots.front());
+            }
+            break;
+        }
+        keepArrangement (c);
     }
 
     void SongSession::removePart (const Catalog& c, const juce::String& role)
@@ -91,7 +150,7 @@ namespace ss
             for (auto& s : p->slots)
                 if (s.locked) keep.push_back (s);
         ++seed;
-        palettes = makePalettes (c, brief, { 3, 6, seed, addedSpecs() }, keep);
+        palettes = makePalettes (c, brief, paletteOptions (3, seed), keep);
         current = 0;
     }
 
@@ -339,6 +398,7 @@ namespace ss
         if (savedAs.isNotEmpty()) x->setAttribute ("savedAs", savedAs);
         if (! coachDismissed.isEmpty()) x->setAttribute ("coachDismissed", coachDismissed.joinIntoString ("|"));
         if (! mutedParts.isEmpty()) x->setAttribute ("muted", mutedParts.joinIntoString ("|"));
+        if (! deletedParts.isEmpty()) x->setAttribute ("deletedParts", deletedParts.joinIntoString ("|"));
         for (auto& a : addedParts)
         {
             auto* ax = x->createNewChildElement ("AddedPart");
@@ -404,6 +464,8 @@ namespace ss
         savedAs = x.getStringAttribute ("savedAs");
         coachDismissed = juce::StringArray::fromTokens (x.getStringAttribute ("coachDismissed"), "|", "");
         coachDismissed.removeEmptyStrings();
+        deletedParts = juce::StringArray::fromTokens (x.getStringAttribute ("deletedParts"), "|", "");
+        deletedParts.removeEmptyStrings();
         addedParts.clear();
         for (auto* ax : x.getChildWithTagNameIterator ("AddedPart"))
             if (addablePartKinds().contains (ax->getStringAttribute ("kind")) && ax->getStringAttribute ("role").isNotEmpty())
@@ -467,7 +529,7 @@ namespace ss
                     s.locked = true;
                     keep.push_back (s);
                 }
-        palettes = makePalettes (c, brief, { 3, 6, seed, addedSpecs() }, keep);
+        palettes = makePalettes (c, brief, paletteOptions (3, seed), keep);
 
         int pi = 0;
         for (auto* px : pending->getChildWithTagNameIterator ("Palette"))

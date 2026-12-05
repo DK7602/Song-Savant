@@ -280,7 +280,7 @@ namespace ss::ui
                         : p >= 0 && parts != nullptr && (*parts)[(size_t) p].type == PartType::drums
                               ? "Click: no drums, light, groove, build, full  |  drag it into your DAW for just this bit"
                         : p >= 0 ? "Click: switch this part on or off here  |  double-click: the piano roll  |  right-click (or right-drag): highlight  |  drag it (or the highlighted ones) into your DAW"
-                        : e.position.x < labelW && e.position.y >= headerH ? "Drag a part's name into your DAW for the whole part  |  right-click: highlight all its sections"
+                        : e.position.x < labelW && e.position.y >= headerH ? "Drag a part's name into your DAW for the whole part  |  right-click: highlight all its sections, or delete it"
                         : juce::String());
             repaint();
         }
@@ -324,7 +324,15 @@ namespace ss::ui
         // the right button highlights: a part's name, all its sections; a box (and the boxes a right-drag goes over)
         if (e.mods.isPopupMenu() && ! onRuler && parts != nullptr)
         {
-            if (pressLabel && pressPart >= 0) { menuShown = true; pickPart (pressPart); return; }
+            if (pressLabel && pressPart >= 0)
+            {
+                // its menu: highlight all its sections, or delete it
+                menuShown = true;
+                const auto row = juce::Rectangle<float> (0.0f, headerH + rowH * (float) pressPart, labelW - 10.0f, rowH);
+                if (onPartMenu) onPartMenu (pressPart, localAreaToGlobal (row.toNearestInt()));
+                else pickPart (pressPart);
+                return;
+            }
             if (! pressHeader && pressSection >= 0 && pressPart >= 0)
             {
                 const auto cell = std::make_pair (pressSection, pressPart);
@@ -791,6 +799,7 @@ namespace ss::ui
         addChildComponent (loopBtn);
         grid.onMute = [this] (int part) { toggleMute (part); };
         grid.onAddPart = [this] (juce::Rectangle<int> area) { addPartMenu (area); };
+        grid.onPartMenu = [this] (int part, juce::Rectangle<int> area) { partMenu (part, area); };
         grid.onDragPicked = [this]
         {
             if (const auto f = writePicked(); f.existsAsFile())
@@ -1342,20 +1351,21 @@ namespace ss::ui
         m.addSectionHeader ("ADD A PART (IT GETS A CARD OF SOUNDS ON SONG)");
         const auto kinds = addablePartKinds();
         for (int i = 0; i < kinds.size(); ++i) m.addItem (1 + i, kinds[i]);
-        if (! proc.song.addedParts.empty())
-        {
-            juce::PopupMenu remove;
-            for (int i = 0; i < (int) proc.song.addedParts.size(); ++i) remove.addItem (100 + i, proc.song.addedParts[(size_t) i].role);
-            m.addSeparator();
-            m.addSubMenu ("Take away a part you added", remove);
-        }
-        juce::StringArray added;
-        for (auto& a : proc.song.addedParts) added.add (a.role);
+        // delete a part (any), or bring back one you deleted
+        juce::StringArray roles, deleted = proc.song.deletedParts;
+        for (auto& p : parts) roles.add (p.role);
+        m.addSeparator();
+        juce::PopupMenu del, back;
+        for (int i = 0; i < roles.size(); ++i) del.addItem (100 + i, roles[i]);
+        for (int i = 0; i < deleted.size(); ++i) back.addItem (200 + i, deleted[i]);
+        m.addSubMenu ("Delete a part", del, roles.size() > 1);
+        m.addSubMenu ("Bring back a part you deleted", back, ! deleted.isEmpty());
         m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withTargetScreenArea (area),
-                         [safe = juce::Component::SafePointer<ArrangePage> (this), kinds, added] (int r)
+                         [safe = juce::Component::SafePointer<ArrangePage> (this), kinds, roles, deleted] (int r)
         {
             if (safe == nullptr || r <= 0) return;
-            if (r >= 100 && r - 100 < added.size()) safe->removePart (added[r - 100]);
+            if (r >= 200 && r - 200 < deleted.size()) safe->bringBackPart (deleted[r - 200]);
+            else if (r >= 100 && r - 100 < roles.size()) safe->deletePart (roles[r - 100]);
             else if (r - 1 < kinds.size()) safe->addPart (kinds[r - 1]);
         });
     }
@@ -1382,6 +1392,58 @@ namespace ss::ui
         proc.song.removePart (*catalog, role);
         undos.clear();
         redos.clear();
+        changed();
+        undoFor = proc.song.arrangement.signature;
+    }
+
+    void ArrangePage::partMenu (int part, juce::Rectangle<int> area)
+    {
+        if (part < 0 || part >= (int) parts.size()) return;
+        const auto role = parts[(size_t) part].role;
+        juce::PopupMenu m;
+        m.addSectionHeader (role.toUpperCase());
+        m.addItem (1, "Highlight all its sections (to drag them out together)");
+        m.addSeparator();
+        m.addItem (2, "Delete this part" + juce::String (parts.size() > 1 ? "" : " (it's the only one)"), parts.size() > 1);
+        if (! proc.song.deletedParts.isEmpty())
+        {
+            juce::PopupMenu back;
+            for (int i = 0; i < proc.song.deletedParts.size(); ++i) back.addItem (100 + i, proc.song.deletedParts[i]);
+            m.addSubMenu ("Bring back a part you deleted", back);
+        }
+        const auto deleted = proc.song.deletedParts;
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withTargetScreenArea (area),
+                         [safe = juce::Component::SafePointer<ArrangePage> (this), part, role, deleted] (int r)
+        {
+            if (safe == nullptr || r <= 0) return;
+            if (r == 1) safe->grid.pickPart (part);
+            else if (r == 2) safe->deletePart (role);
+            else if (r >= 100 && r - 100 < deleted.size()) safe->bringBackPart (deleted[r - 100]);
+        });
+    }
+
+    bool ArrangePage::deletePart (const juce::String& role)
+    {
+        if (catalog == nullptr) catalog = proc.catalog.catalog();
+        if (catalog == nullptr) return false;
+        grid.clearPicked();
+        if (! proc.song.deletePart (*catalog, role)) return false;
+        undos.clear();                                       // (the map's steps were for the parts before)
+        redos.clear();
+        note = role + " deleted (+ ADD PART > Bring back a part you deleted brings it back, with your notes)";
+        changed();
+        undoFor = proc.song.arrangement.signature;
+        return true;
+    }
+
+    void ArrangePage::bringBackPart (const juce::String& role)
+    {
+        if (catalog == nullptr) catalog = proc.catalog.catalog();
+        if (catalog == nullptr) return;
+        proc.song.bringBackPart (*catalog, role);
+        undos.clear();
+        redos.clear();
+        note = role + " is back (click its boxes to bring it in where it should play)";
         changed();
         undoFor = proc.song.arrangement.signature;
     }

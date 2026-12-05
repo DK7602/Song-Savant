@@ -4028,6 +4028,30 @@ namespace
                             check (copied && padVerse == bassHook && ! bassHook.empty() && on && refused && undone,
                                    "a box dropped on another: the bass's hook copied to the pad's verse (switched on); drums don't go onto the pad; UNDO takes it back");
                         }
+                        {
+                            // delete any part: the style's pad (saved, NEW PALETTES leaves it out), then bring it back in its place
+                            juce::String victim;
+                            int place = -1;
+                            if (auto* pl0 = proc.song.currentPalette())
+                                for (size_t k = 0; k < pl0->slots.size(); ++k)
+                                    if (ss::partTypeFor (pl0->slots[k].part) == ss::PartType::pad && victim.isEmpty()) { victim = pl0->slots[k].part.role; place = (int) k; }
+                            const auto othersBefore = proc.song.arrangement.sections.size();
+                            const bool deleted = victim.isNotEmpty() && ar.deletePart (victim);
+                            auto has = [&] (const juce::String& r) { if (auto* pl1 = proc.song.currentPalette()) for (auto& sl : pl1->slots) if (sl.part.role == r) return true; return false; };
+                            ss::SongSession saved;
+                            saved.fromXml (*proc.song.toXml());
+                            proc.song.newPalettes (*cat);
+                            const bool stillGone = ! has (victim) && saved.deletedParts.contains (victim);
+                            ar.bringBackPart (victim);
+                            int placeNow = -1;
+                            if (auto* pl2 = proc.song.currentPalette())
+                                for (size_t k = 0; k < pl2->slots.size(); ++k) if (pl2->slots[k].part.role == victim) placeNow = (int) k;
+                            check (deleted && stillGone && placeNow == place && proc.song.deletedParts.isEmpty() && proc.song.arrangement.sections.size() == othersBefore,
+                                   "Delete this part: the " + victim + " goes (saved; NEW PALETTES leaves it out; the map stays); brought back in its place");
+                            const auto added2 = ar.addPart ("Lead");
+                            const bool goneAdded = ar.deletePart (added2) && ! has (added2) && proc.song.addedParts.empty();
+                            check (goneAdded, "a part you added, deleted the same way");
+                        }
                         ar.addPart ("Strings");                              // (the picture: a strings part added)
                         ar.refresh();
                     }

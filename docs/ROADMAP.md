@@ -667,6 +667,13 @@ Built in steps, each one a build the owner can try:
     beat rename the strip there (`chordFromNotes`: exact pitch classes, the bass as the root first, then the
     plainest name; `setBeatChord`, without moving any notes).
   - Every key on the keyboard has its name (C's and the key note bold).
+- **Deleting parts** *(1.22.0; the owner: "I need to be able to delete parts too, I added a part then changed my mind")*:
+  a part's name's right-click is a menu now (Highlight all its sections, Delete this part, Bring back...); + ADD PART
+  has Delete a part and Bring back a part you deleted. `SongSession::deletePart`: an added part goes (`removePart`);
+  one of the style's goes into `deletedParts` (saved as "deletedParts"), left out of every palette by
+  `PaletteOptions::dropRoles` (`paletteOptions` builds every palette's options: added and deleted parts), its boxes
+  and M / S cleared, the map re-signed (`keepArrangement`); never the last part. `bringBackPart` puts its slots back
+  in their place among the style's parts; your patterns for it were never removed.
 - **A box dropped on a box copies it** *(1.21.0; the owner: "drag and drop one part's section to another part's section
   in the arrange page and it copy / pastes")*: a box's drag is the same file drag as into the DAW; the page remembers
   the file it dragged out (`lastDragFile`, `lastDragCell`), and when that file comes back on another box (the grid's

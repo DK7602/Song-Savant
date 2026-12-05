@@ -52,6 +52,7 @@ namespace ss
         juce::uint32 seed = 1;             // a new seed = new takes on the same song
         std::vector<PartSpec> extraParts;  // parts you added (ARRANGE's + ADD PART), after the style's band
         bool onlyExtraParts = false;       // just those (a part added to palettes that are already there)
+        juce::StringArray dropRoles;       // the style's parts you deleted (ARRANGE: Delete this part): left out
     };
 
     // A sound's identity that survives rebuilding the catalog: "name|instrument|library"

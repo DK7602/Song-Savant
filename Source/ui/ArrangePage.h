@@ -69,6 +69,7 @@ namespace ss::ui
         juce::Rectangle<float> addArea() const;                    // + ADD SECTION, after the last section
         juce::Rectangle<float> addPartArea() const;                // + ADD PART, over the parts' names
         std::function<void (juce::Rectangle<int> screenArea)> onAddPart;
+        std::function<void (int part, juce::Rectangle<int> screenArea)> onPartMenu;   // a part's name right-clicked
         static constexpr float addW = 124.0f;
 
         // SHOW ME (COACH MY SONG): a gold frame round a section for a few seconds
@@ -165,7 +166,10 @@ namespace ss::ui
         juce::String getNote() const                         { return note; }
         void addPartMenu (juce::Rectangle<int> screenArea);  // + ADD PART: a kind of part (or take one you added away)
         juce::String addPart (const juce::String& kind);     // (also the tests) its name
-        void removePart (const juce::String& role);   // "Copy its chords to...": tick the sections that get them
+        void removePart (const juce::String& role);
+        bool deletePart (const juce::String& role);          // any part (Delete this part); false: the last one
+        void bringBackPart (const juce::String& role);       // a part you deleted
+        void partMenu (int part, juce::Rectangle<int> screenArea);   // a part's name right-clicked: highlight, delete   // "Copy its chords to...": tick the sections that get them
         void copyChordsTo (int section, const juce::StringArray& names);   // (one step for UNDO; your notes there follow)
         PickSectionsPanel& getCopyChordsPanel()              { return copyPanel; }
         void blankMap();                                     // BLANK MAP: a blank song (or, in one, its map emptied: UNDO)

@@ -89,6 +89,12 @@ namespace ss
         // library; the map keeps everything you did (the new part plays nowhere yet). Returns its name ("" none).
         juce::String addPart (const Catalog&, const juce::String& kind);
         void removePart (const Catalog&, const juce::String& role);   // one you added
+        // Any part: one you added goes; one of the style's is left out of every palette (saved; NEW PALETTES too) until
+        // you bring it back. Your notes for it are kept (back with it). False: it's the only part left.
+        juce::StringArray deletedParts;
+        bool deletePart (const Catalog&, const juce::String& role);
+        void bringBackPart (const Catalog&, const juce::String& role);
+        PaletteOptions paletteOptions (int count, juce::uint32 s) const;   // the palettes' options: your added and deleted parts
         void keepArrangement (const Catalog&);        // (the parts changed: the map is theirs now, kept as it is)
         void find (const Catalog&);                   // fresh palettes for the form
         void newPalettes (const Catalog&);            // new takes; locked parts of the current palette stay

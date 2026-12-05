@@ -126,6 +126,7 @@ namespace ss
     {
         auto parts = opt.onlyExtraParts ? std::vector<PartSpec>() : partsFor (brief);
         parts.insert (parts.end(), opt.extraParts.begin(), opt.extraParts.end());
+        parts.erase (std::remove_if (parts.begin(), parts.end(), [&opt] (const PartSpec& p) { return opt.dropRoles.contains (p.role); }), parts.end());
         std::mt19937 rng (opt.seed);
 
         // every part's candidates, best first
