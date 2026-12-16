@@ -140,6 +140,30 @@ namespace ss::ui
         void updateCopy();
     };
 
+    // "Type a chord...": one chord or a few ("Fm9 Bb13 Ebmaj9 Cm9", one bar each), then Enter or PUT IN. A chord Song
+    // Savant doesn't know is said in red and the box stays; Esc or CANCEL: nothing.
+    class TypeChordsPanel : public juce::Component
+    {
+    public:
+        TypeChordsPanel();
+        // what was typed, and whether to repeat it to the section's end: the answer is empty when it went in, or what's wrong
+        std::function<juce::String (const juce::String& typed, bool repeat)> onDone;
+        void start (const juce::String& title, const juce::String& repeatLabel);
+        bool isOpen() const                                          { return open; }
+        void finish (bool keep);
+        void setRepeat (bool on)                                     { repeatBtn.setToggleState (on, juce::dontSendNotification); }
+        const juce::String& getProblem() const                       { return problem; }
+        juce::TextEditor box;
+        void paint (juce::Graphics&) override;
+        void resized() override;
+
+    private:
+        PillButton repeatBtn { "REPEAT", PillButton::Style::subtle }, putBtn { "PUT IN", PillButton::Style::gold },
+                   cancelBtn { "CANCEL", PillButton::Style::outline };
+        juce::String title, problem;
+        bool open = false;
+    };
+
     // A thin progress bar with the current step written under it
     class ProgressStrip : public juce::Component
     {

@@ -847,8 +847,48 @@ namespace
         auto fs = ss::chordFromName ("F#m7");
         auto gb = ss::chordFromName ("G/B");
         auto sus = ss::chordFromName ("Csus2");
-        check (fs && fs->root == 6 && fs->intervals == std::vector<int> ({ 0, 3, 7, 10 }) && gb && gb->root == 7 && gb->name == "G"
-               && sus && sus->pitchClasses() == std::vector<int> ({ 0, 2, 7 }) && ! ss::chordFromName ("hello"), "chord names: F#m7, G/B, Csus2");
+        check (fs && fs->root == 6 && fs->intervals == std::vector<int> ({ 0, 3, 7, 10 }) && gb && gb->root == 7 && gb->name == "G/B" && gb->lowest() == 11
+               && sus && sus->pitchClasses() == std::vector<int> ({ 0, 2, 7 }) && ! ss::chordFromName ("hello"), "chord names: F#m7, G/B (B in the bass), Csus2");
+        {
+            // chords typed in: the name as Song Savant shows it, and its notes (over the root)
+            auto spells = [] (const juce::String& typed, const char* shown, std::vector<int> want)
+            {
+                const auto c = ss::chordFromTyped (typed);
+                if (! c.has_value()) return false;
+                std::vector<int> got;
+                for (auto pc : c->pitchClasses()) got.push_back (((pc - c->root) % 12 + 12) % 12);
+                std::sort (got.begin(), got.end());
+                std::sort (want.begin(), want.end());
+                return c->name == shown && got == want;
+            };
+            check (spells ("Fm9", "Fm9", { 0, 3, 7, 10, 2 }) && spells ("Bb13", "Bb13", { 0, 4, 7, 10, 2, 9 }) && spells ("EbMaj9", "Ebmaj9", { 0, 4, 7, 11, 2 })
+                       && spells ("Cm9", "Cm9", { 0, 3, 7, 10, 2 }),
+                   "typed: Fm9, Bb13, EbMaj9 (shown Ebmaj9), Cm9 spell their notes");
+            check (spells ("CM7", "Cmaj7", { 0, 4, 7, 11 }) && spells ("C-7", "Cm7", { 0, 3, 7, 10 }) && spells ("Cmin9", "Cm9", { 0, 3, 7, 10, 2 })
+                       && spells (juce::String::fromUTF8 ("C\xc3\xb8"), "Cm7b5", { 0, 3, 6, 10 }) && spells ("Cm7b5", "Cm7b5", { 0, 3, 6, 10 })
+                       && spells (juce::String::fromUTF8 ("C\xc2\xb0" "7"), "Cdim7", { 0, 3, 6, 9 }) && spells ("CmM7", "Cm(maj7)", { 0, 3, 7, 11 })
+                       && spells ("C7(b9)", "C7b9", { 0, 4, 7, 10, 1 }) && spells ("Csus", "Csus4", { 0, 5, 7 }) && spells ("C6/9", "C6/9", { 0, 4, 7, 9, 2 })
+                       && spells ("Am11", "Am11", { 0, 3, 7, 10, 2, 5 }) && spells ("G13sus4", "G13sus4", { 0, 5, 7, 10, 2, 9 }) && spells ("E5", "E5", { 0, 7 })
+                       && spells ("D/F#", "D/F#", { 0, 4, 7 }) && spells ("C/Bb", "C/Bb", { 0, 4, 7, 10 }) && spells ("ebmaj7", "Ebmaj7", { 0, 4, 7, 11 })
+                       && spells ("Cadd9", "Cadd9", { 0, 4, 7, 2 }) && spells ("Cmaj", "C", { 0, 4, 7 }),
+                   "typed the ways charts write them: CM7, C-7, Cmin9, C(half-dim), C(dim)7, CmM7, C7(b9), Csus, C6/9, Am11, G13sus4, E5, D/F#, C/Bb");
+            check (! ss::chordFromTyped ("Cxyz") && ! ss::chordFromTyped ("H7") && ! ss::chordFromTyped ("Cmaj9/Q") && ! ss::chordFromTyped ("Cmajadd9")
+                       && ss::chordFromName ("Cxyz").has_value() && ss::chordFromName ("Cxyz")->name == "C" && ss::chordFromName ("Cm7add13")->name == "Cm",
+                   "a chord it doesn't know is refused when typed (old songs still open as the plain chord)");
+            juce::String notKnown;
+            const auto prog = ss::chordsFromTyped ("Fm9 Bb13  EbMaj9, Cm9", notKnown);
+            const auto bars = ss::chordsFromTyped ("Am | F | C - G", notKnown);
+            juce::String bad;
+            ss::chordsFromTyped ("Am F Hm7 G", bad);
+            check (prog.joinIntoString (" ") == "Fm9 Bb13 Ebmaj9 Cm9" && bars.joinIntoString (" ") == "Am F C G" && notKnown.isEmpty() && bad == "Hm7",
+                   "a progression typed in: Fm9 Bb13 Ebmaj9 Cm9; Am | F | C - G; and the word it can't read (Hm7)");
+            const auto r1 = ss::chordFromRoman (juce::String::fromUTF8 ("vii\xc3\xb8" "7"), 0, false, false);
+            const auto r2 = ss::chordFromRoman ("ii9", 0, false, false);
+            check (r1 && r1->name == "Bm7b5" && r2 && r2->name == "Dm9", "numerals: vii(half-dim)7 in C = Bm7b5, ii9 = Dm9");
+            const auto heard = ss::chordFromNotes ({ 46, 50, 56, 60, 67 }, true);          // Bb D Ab C G: Bb13 without its 5th
+            const auto heard2 = ss::chordFromNotes ({ 41, 44, 48, 51, 55 }, true);         // F Ab C Eb G
+            check (heard && heard->name == "Bb13" && heard2 && heard2->name == "Fm9", "the strip names the chords you play: Bb13 (no 5th), Fm9");
+        }
 
         const auto trapBrief = ss::readBrief ("trap 142 BPM in A minor");
         const auto plan = ss::planParts (trapBrief);
@@ -2173,7 +2213,11 @@ namespace
         const std::vector<std::pair<const char*, std::vector<int>>> spelled {
             { "", { 0, 4, 7 } }, { "m", { 0, 3, 7 } }, { "7", { 0, 4, 7, 10 } }, { "maj7", { 0, 4, 7, 11 } }, { "m7", { 0, 3, 7, 10 } },
             { "sus2", { 0, 2, 7 } }, { "sus4", { 0, 5, 7 } }, { "dim", { 0, 3, 6 } }, { "aug", { 0, 4, 8 } }, { "6", { 0, 4, 7, 9 } },
-            { "9", { 0, 2, 4, 7, 10 } }, { "m9", { 0, 2, 3, 7, 10 } }, { "maj9", { 0, 2, 4, 7, 11 } }, { "add9", { 0, 2, 4, 7 } } };
+            { "9", { 0, 2, 4, 7, 10 } }, { "m9", { 0, 2, 3, 7, 10 } }, { "maj9", { 0, 2, 4, 7, 11 } }, { "add9", { 0, 2, 4, 7 } },
+            { "m6", { 0, 3, 7, 9 } }, { "6/9", { 0, 2, 4, 7, 9 } }, { "madd9", { 0, 2, 3, 7 } }, { "m7b5", { 0, 3, 6, 10 } }, { "dim7", { 0, 3, 6, 9 } },
+            { "7sus4", { 0, 5, 7, 10 } }, { "9sus4", { 0, 2, 5, 7, 10 } }, { "7b9", { 0, 1, 4, 7, 10 } }, { "7#9", { 0, 3, 4, 7, 10 } },
+            { "11", { 0, 2, 4, 5, 7, 10 } }, { "m11", { 0, 2, 3, 5, 7, 10 } }, { "13", { 0, 2, 4, 7, 9, 10 } }, { "m13", { 0, 2, 3, 7, 9, 10 } },
+            { "maj13", { 0, 2, 4, 7, 9, 11 } }, { "5", { 0, 7 } } };
         juce::StringArray wrongNames;
         for (int root = 0; root < 12; ++root)
             for (auto& [suffix, want] : spelled)
@@ -2186,7 +2230,7 @@ namespace
                     std::sort (got.begin(), got.end());
                     if (! c.has_value() || got != want || c->name != name) wrongNames.add (name);
                 }
-        check (wrongNames.isEmpty(), "every chord in the menus (12 roots, 14 kinds, sharps and flats) spells its notes and keeps its name"
+        check (wrongNames.isEmpty(), "every chord in the menus (12 roots, 33 kinds, sharps and flats) spells its notes and keeps its name"
                                      + (wrongNames.isEmpty() ? juce::String() : ": " + wrongNames.joinIntoString (", ")));
     }
 
@@ -3877,6 +3921,64 @@ namespace
                             juce::FileOutputStream out (f);
                             juce::PNGImageFormat png;
                             check (out.openedOk() && png.writeImageToStream (img, out), "wrote piano-roll-blank.png");
+                        }
+                        {
+                            // TYPE A CHORD: an R&B progression typed in, one bar each, repeated to the end; the notes as typed
+                            const auto plan = proc.song.partsPlan();
+                            const int hookBars = proc.song.arrangement.sections[2].bars;
+                            roll.showTypeChords (0);
+                            auto& tp = roll.getTypeChordsPanel();
+                            const bool typeOpen = tp.isVisible() && tp.isOpen();
+                            tp.box.setText ("Fm9 Bb13 Cxyz", false);
+                            tp.finish (true);
+                            const bool refused = tp.isOpen() && tp.getProblem().contains ("Cxyz") && ! proc.song.arrangement.sections[2].chords.contains ("Fm9");
+                            {
+                                auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
+                                auto f = dir.getChildFile ("piano-roll-type-chord.png");
+                                f.deleteFile();
+                                juce::FileOutputStream out (f);
+                                juce::PNGImageFormat png;
+                                check (out.openedOk() && png.writeImageToStream (img, out), "wrote piano-roll-type-chord.png");
+                            }
+                            roll.setPutsOneNote (false);
+                            tp.box.setText ("Fm9 Bb13 EbMaj9 Cm9", false);
+                            tp.setRepeat (true);
+                            tp.finish (true);
+                            const auto typed = ss::sectionChords (plan, proc.song.arrangement.sections[2]);
+                            const char* want[] = { "Fm9", "Bb13", "Ebmaj9", "Cm9" };
+                            bool asTyped = ! tp.isOpen() && (int) typed.size() == hookBars;
+                            for (size_t i = 0; i < typed.size(); ++i) asTyped = asTyped && typed[i].name == want[i % 4];
+                            auto notesAt = [&roll] (double beat)
+                            {
+                                std::set<int> pcs;
+                                for (auto& n : roll.getEditor().notes()) if (std::abs (n.n.start - beat) < 1.0e-6) pcs.insert (n.n.note % 12);
+                                return pcs;
+                            };
+                            const bool fm9 = notesAt (0.0) == std::set<int> { 5, 8, 0, 3, 7 };          // F Ab C Eb G
+                            const bool bb13 = notesAt (4.0) == std::set<int> { 10, 2, 8, 0, 7 };        // Bb D Ab C G (the 5th makes room)
+                            const bool ebmaj9 = notesAt (8.0) == std::set<int> { 3, 7, 10, 2, 5 };      // Eb G Bb D F
+                            check (typeOpen && refused && asTyped && fm9 && bb13 && ebmaj9,
+                                   "TYPE A CHORD: Cxyz is refused and nothing changes; Fm9 Bb13 EbMaj9 Cm9 goes in one bar each, repeated, and "
+                                   "plays its 9ths and 13ths (" + juce::String ((int) typeOpen) + juce::String ((int) refused) + juce::String ((int) asTyped)
+                                   + juce::String ((int) fm9) + juce::String ((int) bb13) + juce::String ((int) ebmaj9) + ")");
+                            {
+                                auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
+                                auto f = dir.getChildFile ("piano-roll-typed-chords.png");
+                                f.deleteFile();
+                                juce::FileOutputStream out (f);
+                                juce::PNGImageFormat png;
+                                check (out.openedOk() && png.writeImageToStream (img, out), "wrote piano-roll-typed-chords.png");
+                            }
+                            // START OVER: the chords picked cleared, and this part's notes
+                            roll.clearChordsAndNotes();
+                            const bool cleared = ! ss::hasOwnChords (proc.song.arrangement, 2) && roll.getEditor().notes().empty()
+                                                 && ss::sectionChords (plan, proc.song.arrangement.sections[2]).front().name != "Fm9";
+                            roll.getEditor().undo();
+                            roll.edited();
+                            const bool undone = ! roll.getEditor().notes().empty();
+                            check (cleared && undone, "START OVER: the chords I picked and this part's notes go (UNDO brings the notes back)");
+                            roll.pickChord (0, "Dm");
+                            roll.pickChord (1, "Bb");
                         }
                         roll.onDone();
                         v.showPage (5);

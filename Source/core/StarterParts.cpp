@@ -15,28 +15,92 @@ namespace ss
 
         int mod12 (int n)   { return ((n % 12) + 12) % 12; }
 
-        // what follows the root or numeral: "m7", "maj7", "sus2"... -> intervals over a major or minor triad
+        // Every chord kind Song Savant knows: what follows the root ("m9", "13", "m7b5"...), how it's shown, and its
+        // notes in semitones over the root (9ths, 11ths and 13ths an octave up)
+        struct ChordKind { const char* key; const char* shown; std::vector<int> intervals; };
+        const std::vector<ChordKind>& chordKinds()
+        {
+            static const std::vector<ChordKind> kinds {
+                { "",        "",        { 0, 4, 7 } },            { "m",       "m",       { 0, 3, 7 } },
+                { "5",       "5",       { 0, 7, 12 } },
+                { "dim",     "dim",     { 0, 3, 6 } },            { "aug",     "aug",     { 0, 4, 8 } },
+                { "sus2",    "sus2",    { 0, 2, 7 } },            { "sus4",    "sus4",    { 0, 5, 7 } },
+                { "6",       "6",       { 0, 4, 7, 9 } },         { "m6",      "m6",      { 0, 3, 7, 9 } },
+                { "69",      "6/9",     { 0, 4, 7, 9, 14 } },     { "m69",     "m6/9",    { 0, 3, 7, 9, 14 } },
+                { "7",       "7",       { 0, 4, 7, 10 } },        { "maj7",    "maj7",    { 0, 4, 7, 11 } },
+                { "m7",      "m7",      { 0, 3, 7, 10 } },        { "mmaj7",   "m(maj7)", { 0, 3, 7, 11 } },
+                { "dim7",    "dim7",    { 0, 3, 6, 9 } },         { "m7b5",    "m7b5",    { 0, 3, 6, 10 } },
+                { "aug7",    "7#5",     { 0, 4, 8, 10 } },        { "7b5",     "7b5",     { 0, 4, 6, 10 } },
+                { "7sus4",   "7sus4",   { 0, 5, 7, 10 } },        { "7sus2",   "7sus2",   { 0, 2, 7, 10 } },
+                { "add9",    "add9",    { 0, 4, 7, 14 } },        { "madd9",   "madd9",   { 0, 3, 7, 14 } },
+                { "add11",   "add11",   { 0, 4, 7, 17 } },
+                { "9",       "9",       { 0, 4, 7, 10, 14 } },    { "maj9",    "maj9",    { 0, 4, 7, 11, 14 } },
+                { "m9",      "m9",      { 0, 3, 7, 10, 14 } },    { "mmaj9",   "m(maj9)", { 0, 3, 7, 11, 14 } },
+                { "9sus4",   "9sus4",   { 0, 5, 7, 10, 14 } },
+                { "7b9",     "7b9",     { 0, 4, 7, 10, 13 } },    { "7#9",     "7#9",     { 0, 4, 7, 10, 15 } },
+                { "7#11",    "7#11",    { 0, 4, 7, 10, 18 } },    { "maj7#11", "maj7#11", { 0, 4, 7, 11, 18 } },
+                { "7b13",    "7b13",    { 0, 4, 7, 10, 20 } },
+                { "11",      "11",      { 0, 4, 7, 10, 14, 17 } }, { "m11",    "m11",     { 0, 3, 7, 10, 14, 17 } },
+                { "maj11",   "maj11",   { 0, 4, 7, 11, 14, 17 } },
+                { "13",      "13",      { 0, 4, 7, 10, 14, 21 } }, { "m13",    "m13",     { 0, 3, 7, 10, 14, 21 } },
+                { "maj13",   "maj13",   { 0, 4, 7, 11, 14, 21 } }, { "13sus4", "13sus4",  { 0, 5, 7, 10, 14, 21 } },
+            };
+            return kinds;
+        }
+
+        // What follows the root or numeral, read: "m9", "Maj9", "M7", "-7", "min7", "(maj7)", "ø", "°7", "6/9", "7(b9)"...
+        // `minor`: a lower-case numeral (already minor). Nothing when it isn't a chord kind Song Savant knows.
+        const ChordKind* findKind (bool minor, juce::String s)
+        {
+            s = s.trim().removeCharacters (" ()[]{}");
+            s = s.replace (juce::String::fromUTF8 ("\xe2\x99\xad"), "b").replace (juce::String::fromUTF8 ("\xe2\x99\xaf"), "#")
+                 .replace (juce::String::fromUTF8 ("\xc3\xb8" "7"), "m7b5").replace (juce::String::fromUTF8 ("\xc3\xb8"), "m7b5")
+                 .replace (juce::String::fromUTF8 ("\xc3\x98" "7"), "m7b5").replace (juce::String::fromUTF8 ("\xc3\x98"), "m7b5")
+                 .replace (juce::String::fromUTF8 ("\xc2\xb0"), "dim").replace (juce::String::fromUTF8 ("\xce\x94"), "maj")
+                 .replace (juce::String::fromUTF8 ("\xe2\x96\xb3"), "maj").replace (juce::String::fromUTF8 ("\xe2\x88\x86"), "maj")
+                 .replace ("^", "maj");
+            // the quality first: major 7th ("maj", "Maj", "ma", "M"), minor ("m", "min", "mi", "-"), or minor with a major 7th
+            juce::String q = minor ? "m" : "";
+            auto lower = s.toLowerCase();
+            auto strip = [&s, &lower] (int n) { s = s.substring (n); lower = s.toLowerCase(); };
+            auto majorSeventh = [&s, &lower, &strip]
+            {
+                if (lower.startsWith ("maj")) { strip (3); return true; }
+                if (s.startsWith ("M")) { strip (1); return true; }
+                return false;
+            };
+            if (lower.startsWith ("m7b5") || lower.startsWith ("m7-5")) q = {};            // half-diminished: a kind of its own
+            else if (lower.startsWith ("maj") || (lower.startsWith ("ma") && ! lower.startsWith ("mad")))
+            {
+                q = q == "m" ? "mmaj" : "maj";
+                strip (lower.startsWith ("maj") ? 3 : 2);
+            }
+            else if (lower.startsWith ("mi")) { q = "m"; strip (lower.startsWith ("min") ? 3 : 2); if (majorSeventh()) q = "mmaj"; }
+            else if (s.startsWith ("M")) { q = q == "m" ? "mmaj" : "maj"; strip (1); }
+            else if (s.startsWith ("m") || s.startsWith ("-")) { q = "m"; strip (1); if (majorSeventh()) q = "mmaj"; }
+            // what's left: the number and the alterations
+            static const std::vector<std::pair<const char*, const char*>> aliases {
+                { "sus", "sus4" }, { "2", "sus2" }, { "4", "sus4" }, { "add2", "add9" }, { "add4", "add11" }, { "6/9", "69" }, { "6add9", "69" },
+                { "o", "dim" }, { "o7", "dim7" }, { "+", "aug" }, { "+7", "aug7" }, { "7+", "aug7" }, { "7+5", "aug7" }, { "7#5", "aug7" },
+                { "7-5", "7b5" }, { "7-9", "7b9" }, { "7+9", "7#9" }, { "7+11", "7#11" }, { "7-13", "7b13" },
+                { "7sus", "7sus4" }, { "sus7", "7sus4" }, { "9sus", "9sus4" }, { "sus9", "9sus4" }, { "13sus", "13sus4" }, { "m7-5", "m7b5" } };
+            auto tail = lower;
+            for (auto& [from, to] : aliases) if (tail == from) { tail = to; break; }
+            const juce::String key = q == "maj" && tail.isEmpty() ? juce::String() : q + tail;
+            const auto& kinds = chordKinds();
+            for (auto& k : kinds) if (key == k.key) return &k;
+            if (minor)                                                  // a lower-case numeral with its own quality: vii°, viiø7
+                for (auto& k : kinds)
+                    if (tail == k.key && (tail.startsWith ("dim") || tail == "m7b5" || tail.startsWith ("sus") || tail.startsWith ("aug"))) return &k;
+            return nullptr;
+        }
+
+        // the lenient reading (old songs, numerals): a kind it doesn't know is a plain triad
         std::vector<int> intervalsFor (bool minor, juce::String suffix, juce::String& shown)
         {
-            suffix = suffix.trim();
-            const auto s = suffix.toLowerCase();
-            std::vector<int> v = minor ? std::vector<int> { 0, 3, 7 } : std::vector<int> { 0, 4, 7 };
+            if (const auto* k = findKind (minor, suffix)) { shown = k->shown; return k->intervals; }
             shown = minor ? "m" : "";
-            auto add = [&v] (int i) { if (std::find (v.begin(), v.end(), i) == v.end()) v.push_back (i); };
-            if (s == "dim" || s == "o" || suffix == juce::String::fromUTF8 ("\xc2\xb0")) { v = { 0, 3, 6 }; shown = "dim"; }
-            else if (s == "aug" || s == "+")      { v = { 0, 4, 8 }; shown = "aug"; }
-            else if (s == "maj7" || suffix == "M7") { add (11); shown << "maj7"; }
-            else if (s == "maj9")                 { add (11); add (14); shown << "maj9"; }
-            else if (s == "7")                    { add (10); shown << "7"; }
-            else if (s == "9")                    { add (10); add (14); shown << "9"; }
-            else if (s == "11")                   { add (10); add (17); shown << "11"; }
-            else if (s == "13")                   { add (10); add (21); shown << "13"; }
-            else if (s == "6")                    { add (9); shown << "6"; }
-            else if (s == "add9" || s == "add2")  { add (14); shown << "add9"; }
-            else if (s == "sus2")                 { v = { 0, 2, 7 }; shown = "sus2"; }
-            else if (s == "sus4" || s == "sus")   { v = { 0, 5, 7 }; shown = "sus4"; }
-            else if (s == "7sus4")                { v = { 0, 5, 7, 10 }; shown = "7sus4"; }
-            return v;
+            return minor ? std::vector<int> { 0, 3, 7 } : std::vector<int> { 0, 4, 7 };
         }
 
         int noteIn (int pitchClass, int low)            // the first note of this pitch class at or above `low`
@@ -83,8 +147,10 @@ namespace ss
         std::vector<int> voice (const Chord& c, const std::vector<int>& previous, int low, int high, size_t maxNotes)
         {
             auto pcs = c.pitchClasses();
-            if (pcs.size() > maxNotes && pcs.size() >= 4) pcs.erase (pcs.begin() + 2);   // drop the fifth first
-            while (pcs.size() > maxNotes) pcs.pop_back();
+            if (pcs.size() > maxNotes && pcs.size() >= 4 && c.intervals.size() > 2 && c.intervals[2] == 7)
+                pcs.erase (pcs.begin() + 2);                         // drop the (plain) fifth first
+            while (pcs.size() > maxNotes)                            // then the 9th under an 11th or 13th (Bb13: Bb D Ab G)
+                pcs.erase (pcs.size() >= 5 && c.bass < 0 ? pcs.begin() + 3 : pcs.end() - 1);
 
             std::vector<int> best;
             double bestCost = 1e9;
@@ -210,8 +276,8 @@ namespace ss
             {
                 const auto& c = p.chords[(size_t) bar];
                 const auto& next = p.chords[(size_t) ((bar + 1) % p.bars)];
-                const int root = noteIn (c.root, low);
-                const int nextRoot = noteIn (next.root, low);
+                const int root = noteIn (c.lowest(), low);                // (G/B: the B)
+                const int nextRoot = noteIn (next.lowest(), low);
                 const int fifth = root + 7 <= low + 14 ? root + 7 : root - 5;
                 const double b = bar * barTicks;
 
@@ -236,7 +302,7 @@ namespace ss
                     w.note (fifth, b + 2 * ticksPerQuarter, ticksPerQuarter - 30, 90);
                     // walk into the next chord
                     const int approach = nextRoot + (nextRoot > root ? -1 : 1);
-                    w.note (next.root != c.root ? approach : root + 12, b + 3 * ticksPerQuarter, ticksPerQuarter - 30, 85);
+                    w.note (next.lowest() != c.lowest() ? approach : root + 12, b + 3 * ticksPerQuarter, ticksPerQuarter - 30, 85);
                 }
                 else if (style == "eighths")
                 {
@@ -274,7 +340,7 @@ namespace ss
                     w.note (root, b, 5 * tick16, 105);
                     w.note (fifth, stepTick (bar, 6, swing), 2 * tick16, 88);
                     w.note (root, stepTick (bar, 10, swing), 3 * tick16, 92);
-                    if (next.root != c.root) w.note (nextRoot + (nextRoot > root ? -1 : 1), stepTick (bar, 14, swing), 2 * tick16 - 20, 84);
+                    if (next.lowest() != c.lowest()) w.note (nextRoot + (nextRoot > root ? -1 : 1), stepTick (bar, 14, swing), 2 * tick16 - 20, 84);
                 }
                 else if (style == "rolling")
                 {
@@ -538,6 +604,7 @@ namespace ss
             const int pc = mod12 (root + i);
             if (std::find (v.begin(), v.end(), pc) == v.end()) v.push_back (pc);
         }
+        if (bass >= 0 && std::find (v.begin(), v.end(), mod12 (bass)) == v.end()) v.push_back (mod12 (bass));   // C/Bb: the Bb too
         return v;
     }
 
@@ -556,33 +623,96 @@ namespace ss
         return pc == 2 || pc == 7 || pc == 0 || pc == 5 || pc == 10 || pc == 3;
     }
 
-    std::optional<Chord> chordFromName (const juce::String& text)
+    namespace
     {
-        auto s = text.trim().upToFirstOccurrenceOf ("/", false, false);
-        if (s.isEmpty()) return {};
-        static const juce::String letters ("CDEFGAB");
-        static const int naturals[] = { 0, 2, 4, 5, 7, 9, 11 };
-        const int li = letters.indexOfChar (juce::CharacterFunctions::toUpperCase (s[0]));
-        if (li < 0) return {};
-        int root = naturals[li];
-        int pos = 1;
-        bool flats = false;
-        if (s.length() > 1 && (s[1] == '#' || s[1] == 'b'))
+        // "C", "F#", "Bb", "eb": the pitch class and whether it was written with a flat; -1 when it isn't a note name
+        int readNote (const juce::String& s, int& used, bool& flat)
         {
-            root += s[1] == '#' ? 1 : -1;
-            flats = s[1] == 'b';
-            pos = 2;
+            static const juce::String letters ("CDEFGAB");
+            static const int naturals[] = { 0, 2, 4, 5, 7, 9, 11 };
+            used = 0;
+            flat = false;
+            if (s.isEmpty()) return -1;
+            const int li = letters.indexOfChar (juce::CharacterFunctions::toUpperCase (s[0]));
+            if (li < 0) return -1;
+            int pc = naturals[li];
+            used = 1;
+            const auto sharpSign = juce::String::fromUTF8 ("\xe2\x99\xaf"), flatSign = juce::String::fromUTF8 ("\xe2\x99\xad");
+            const auto rest = s.substring (1);
+            if (rest.startsWith ("#") || rest.startsWith (sharpSign)) { ++pc; used = rest.startsWith ("#") ? 2 : 1 + sharpSign.length(); }
+            else if (rest.startsWith ("b") || rest.startsWith (flatSign)) { --pc; flat = true; used = rest.startsWith ("b") ? 2 : 1 + flatSign.length(); }
+            return ((pc % 12) + 12) % 12;
         }
-        auto rest = s.substring (pos);
-        bool minor = false;
-        if (rest.startsWith ("m") && ! rest.startsWith ("maj")) { minor = true; rest = rest.substring (rest.startsWith ("min") ? 3 : 1); }
-        else if (rest.startsWith ("-")) { minor = true; rest = rest.substring (1); }
-        Chord c;
-        c.root = mod12 (root);
-        juce::String shown;
-        c.intervals = intervalsFor (minor, rest, shown);
-        c.name = pitchName (c.root, flats) + shown;
-        return c;
+
+        std::optional<Chord> readChord (const juce::String& text, bool strict)
+        {
+            // "6/9" is a kind, not a bass note
+            auto s = text.trim().replace ("6/9", "69");
+            juce::String over;
+            if (s.containsChar ('/')) { over = s.fromFirstOccurrenceOf ("/", false, false).trim(); s = s.upToFirstOccurrenceOf ("/", false, false).trim(); }
+            int used = 0;
+            bool flats = false;
+            const int root = readNote (s, used, flats);
+            if (root < 0) return {};
+            const auto* kind = findKind (false, s.substring (used));
+            if (kind == nullptr && strict) return {};
+            Chord c;
+            c.root = root;
+            juce::String shown;
+            if (kind != nullptr) { c.intervals = kind->intervals; shown = kind->shown; }
+            else
+            {
+                // (an old song's name it doesn't know: the plain major or minor chord)
+                const auto rest = s.substring (used).trim();
+                const bool minor = (rest.startsWith ("m") && ! rest.toLowerCase().startsWith ("maj")) || rest.startsWith ("-");
+                c.intervals = intervalsFor (minor, {}, shown);
+            }
+            c.name = pitchName (c.root, flats) + shown;
+            if (over.isNotEmpty())
+            {
+                // G/B: the B in the bass
+                int bassUsed = 0;
+                bool bassFlat = false;
+                const int bass = readNote (over, bassUsed, bassFlat);
+                if (bass < 0 || bassUsed != over.length())
+                {
+                    if (strict) return {};
+                }
+                else if (bass != c.root)
+                {
+                    c.bass = bass;
+                    c.name << "/" << pitchName (bass, bassUsed == 1 ? flats : bassFlat);     // (a natural: the same either way)
+                }
+            }
+            return c;
+        }
+    }
+
+    std::optional<Chord> chordFromName (const juce::String& text)    { return readChord (text, false); }
+
+    juce::StringArray chordKindNames()
+    {
+        juce::StringArray out;
+        for (auto& k : chordKinds()) out.add (k.shown);
+        return out;
+    }
+    std::optional<Chord> chordFromTyped (const juce::String& text)   { return readChord (text, true); }
+
+    juce::StringArray chordsFromTyped (const juce::String& text, juce::String& notKnown)
+    {
+        // "Fm9 Bb13 Ebmaj9 Cm9", "Am | F | C | G", "Am, F, C, G", "Am - F - C - G": one chord each
+        juce::StringArray words;
+        words.addTokens (text.replace ("|", " ").replace (",", " ").replace (" - ", " "), " \t\n", "");
+        words.removeEmptyStrings();
+        words.removeString ("-");
+        juce::StringArray out;
+        notKnown.clear();
+        for (auto& w : words)
+        {
+            if (auto c = chordFromTyped (w)) out.add (c->name);
+            else if (notKnown.isEmpty()) notKnown = w;
+        }
+        return out;
     }
 
     std::optional<Chord> chordFromRoman (const juce::String& numeral, int tonic, bool minorMode, bool flats)

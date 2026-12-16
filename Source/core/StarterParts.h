@@ -14,12 +14,25 @@ namespace ss
     {
         int root = 0;                       // pitch class, 0 = C
         std::vector<int> intervals;         // semitones above the root: { 0, 3, 7, 10 } for a minor 7th
-        juce::String name;                  // "Am7"
+        juce::String name;                  // "Am7", "Fm9", "Bb13", "G/B"
+        int bass = -1;                      // G/B: the B (a pitch class) the bass plays; -1: the root
         std::vector<int> pitchClasses() const;
+        int lowest() const                  { return bass >= 0 ? bass : root; }
     };
 
-    // "Am7", "F#", "Bbmaj7", "Csus2", "G/B" (the bass note after the slash is left out)
+    // "Am7", "F#", "Bbmaj7", "Csus2", "Fm9", "Bb13", "EbMaj9", "C#m7b5", "G/B" (the bass note after the slash). A kind it
+    // doesn't know is read as the plain chord (old songs still open).
     std::optional<Chord> chordFromName (const juce::String&);
+
+    // A chord typed in: the same, but a kind it doesn't know is nothing, so it can say so ("Cm7b5" yes, "Cxyz" no)
+    std::optional<Chord> chordFromTyped (const juce::String&);
+
+    // A progression typed in ("Fm9 Bb13 Ebmaj9 Cm9", "Am | F | C | G", "Am, F, C"): each chord's name as Song Savant
+    // shows it; `notKnown` is the first word it couldn't read (empty when it read them all)
+    juce::StringArray chordsFromTyped (const juce::String&, juce::String& notKnown);
+
+    // Every chord kind Song Savant knows, as shown after the root: "", "m", "7", "m9", "13", "m7b5"...
+    juce::StringArray chordKindNames();
 
     // A Roman numeral in a key: "VI", "i", "bVII", "ii7", "IVmaj7", "i9", "vii°". Upper case is major, lower case minor;
     // the degree counts in the key's own scale (so in A minor, VI is F).

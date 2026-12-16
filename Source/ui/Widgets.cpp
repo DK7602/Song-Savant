@@ -444,6 +444,90 @@ namespace ss::ui
     }
 
     //==============================================================================
+    TypeChordsPanel::TypeChordsPanel()
+    {
+        box.setFont (sans (20.0f, true));
+        box.setIndents (8, 6);
+        box.setTextToShowWhenEmpty ("Fm9 Bb13 Ebmaj9 Cm9", pal().muted);
+        box.onReturnKey = [this] { finish (true); };
+        box.onEscapeKey = [this] { finish (false); };
+        box.onTextChange = [this] { if (problem.isNotEmpty()) { problem.clear(); repaint(); } };
+        addAndMakeVisible (box);
+        repeatBtn.setComponentID ("tab");
+        repeatBtn.onClick = [this] { repeatBtn.setToggleState (! repeatBtn.getToggleState(), juce::dontSendNotification); box.grabKeyboardFocus(); };
+        putBtn.onClick = [this] { finish (true); };
+        cancelBtn.onClick = [this] { finish (false); };
+        for (auto* b : { &repeatBtn, &putBtn, &cancelBtn }) { b->setWantsKeyboardFocus (false); addAndMakeVisible (b); }
+    }
+
+    void TypeChordsPanel::start (const juce::String& t, const juce::String& repeatLabel)
+    {
+        title = t;
+        problem.clear();
+        repeatBtn.setButtonText (repeatLabel);
+        open = true;
+        setVisible (true);
+        toFront (false);
+        resized();
+        repaint();
+        box.grabKeyboardFocus();
+        box.selectAll();
+    }
+
+    void TypeChordsPanel::finish (bool keep)
+    {
+        if (! open) return;
+        if (keep && onDone && box.getText().trim().isNotEmpty())
+        {
+            problem = onDone (box.getText(), repeatBtn.getToggleState());
+            if (problem.isNotEmpty()) { repaint(); box.grabKeyboardFocus(); return; }      // (stays open: fix it)
+        }
+        open = false;
+        setVisible (false);
+    }
+
+    void TypeChordsPanel::paint (juce::Graphics& g)
+    {
+        const auto& p = pal();
+        auto r = getLocalBounds().toFloat().reduced (1.0f);
+        g.setColour (p.panelHi);
+        g.fillRoundedRectangle (r, 14.0f);
+        g.setColour (p.gold.withAlpha (0.8f));
+        g.drawRoundedRectangle (r, 14.0f, 1.5f);
+        auto in = r.reduced (16.0f, 8.0f);
+        g.setFont (sans (12.5f, true));
+        g.drawText (title, in.removeFromTop (26.0f), juce::Justification::centredLeft, true);
+        in.removeFromTop (44.0f);                                     // (the box)
+        auto hint = in.removeFromTop (40.0f);
+        if (problem.isNotEmpty())
+        {
+            g.setColour (p.bad);
+            g.setFont (sans (12.0f, true));
+            g.drawFittedText (problem, hint.toNearestInt(), juce::Justification::centredLeft, 2);
+        }
+        else
+        {
+            g.setColour (p.muted);
+            g.setFont (sans (11.5f));
+            g.drawFittedText ("One chord, or a few with spaces between them (one bar each). Like Am, F#m7, Bbmaj7, Fm9, Eb13, "
+                              "Csus4, Bdim7, Am7b5, G/B.", hint.toNearestInt(), juce::Justification::centredLeft, 2);
+        }
+    }
+
+    void TypeChordsPanel::resized()
+    {
+        auto r = getLocalBounds().reduced (16, 8);
+        r.removeFromTop (28);
+        box.setBounds (r.removeFromTop (40));
+        r.removeFromTop (44);
+        auto bottom = r.removeFromTop (36);
+        putBtn.setBounds (bottom.removeFromRight (96));
+        bottom.removeFromRight (8);
+        cancelBtn.setBounds (bottom.removeFromRight (100));
+        bottom.removeFromRight (8);
+        repeatBtn.setBounds (bottom);
+    }
+
     PickSectionsPanel::PickSectionsPanel()
     {
         setWantsKeyboardFocus (true);

@@ -109,7 +109,14 @@ namespace ss::ui
         // chord), your notes there move to it, and when nothing of this part starts on that beat, the chord's notes
         // (or one note: `oneNote`, see chordOrNote) go in. An empty chord: Song Savant's (or the bar's) back.
         void pickChordAt (int beat, const juce::String& chord);
-        void resetChords();
+        void pickChordsAt (const std::vector<std::pair<int, juce::String>>& beatsAndChords);   // a few at once (one UNDO)
+        void resetChords();                                  // Start over: Song Savant's chords back (your notes follow)
+        void clearChordsAndNotes();                          // Start over: that, and this part's notes here gone too
+        // "Type a chord...": the box opens; what's typed goes in from `beat` (one bar each, from the next bar's start),
+        // repeated to the section's end when `repeat`. The answer: empty when it went in, or what's wrong.
+        void showTypeChords (int beat);
+        juce::String putTypedChords (int beat, const juce::String& typed, bool repeat);
+        TypeChordsPanel& getTypeChordsPanel()                { return typePanel; }
         void showChordMenu (int beat, juce::Rectangle<int> screenArea);  // a beat along the top, clicked
         // The strip's menu puts in a chord or one note: what the part plays already, a chord when it's empty, until
         // you pick (for this part, until another opens)
@@ -155,6 +162,7 @@ namespace ss::ui
         bool looping = false;
         double loopFrom = 0.0, loopTo = 0.0;
         PickSectionsPanel copyPanel;
+        TypeChordsPanel typePanel;
         std::set<int> dragSections;
         juce::uint32 naturalTakes = 0;
         void updateDragChip();

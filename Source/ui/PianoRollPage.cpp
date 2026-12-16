@@ -888,6 +888,7 @@ namespace ss::ui
         grid = std::make_unique<Grid> (*this);
         addAndMakeVisible (*grid);
         addChildComponent (copyPanel);
+        addChildComponent (typePanel);
 
         for (auto* b : { &drawBtn, &selectBtn, &eraseBtn, &ghostsBtn, &aloneBtn, &bandBtn }) b->setComponentID ("tab");
         drawBtn.setTooltip ("Click to add a note, drag a note to move it, drag its end to stretch it (double-click or right-click deletes)");
@@ -1788,25 +1789,43 @@ namespace ss::ui
             m.addItem (8002, "Put in one note", true, one);
             m.addSeparator();
         }
+        m.addItem (9005, "Type a chord (or a few)...");
+        m.addSeparator();
         m.addSectionHeader ("In " + keyName (plan.key));
         const juce::StringArray numerals = minor ? juce::StringArray { "i", "ii°", "III", "iv", "v", "VI", "VII" }
                                                  : juce::StringArray { "I", "ii", "iii", "IV", "V", "vi", "vii°" };
         for (auto& n : numerals)
             if (auto c = chordFromRoman (n, tonic, minor, flats)) add (m, *c, c->name + "   (" + n + ")");
         juce::PopupMenu richer, any;
-        const std::vector<std::pair<int, const char*>> richerList = minor
-            ? std::vector<std::pair<int, const char*>> { { 0, "m7" }, { 0, "sus2" }, { 5, "m7" }, { 8, "maj7" }, { 10, "7" }, { 7, "7" }, { 7, "" } }
-            : std::vector<std::pair<int, const char*>> { { 0, "sus2" }, { 0, "maj7" }, { 5, "maj7" }, { 7, "7" }, { 7, "sus4" }, { 2, "m7" }, { 9, "m7" }, { 10, "" }, { 5, "m" } };
-        for (auto& [degree, suffix] : richerList)
+        // richer chords that stay in the key: 7ths, then 9ths and more (the R&B, neo-soul and gospel sound)
+        using Degrees = std::vector<std::pair<int, const char*>>;
+        const Degrees sevenths = minor ? Degrees { { 0, "m7" }, { 0, "sus2" }, { 5, "m7" }, { 8, "maj7" }, { 3, "maj7" }, { 10, "7" }, { 7, "7" }, { 7, "" }, { 2, "m7b5" } }
+                                       : Degrees { { 0, "sus2" }, { 0, "maj7" }, { 5, "maj7" }, { 7, "7" }, { 7, "sus4" }, { 2, "m7" }, { 4, "m7" }, { 9, "m7" }, { 10, "" }, { 5, "m" }, { 11, "m7b5" } };
+        const Degrees ninths = minor ? Degrees { { 0, "m9" }, { 0, "m11" }, { 0, "madd9" }, { 5, "m9" }, { 5, "m11" }, { 8, "maj9" }, { 3, "maj9" }, { 10, "9" }, { 10, "13" }, { 10, "9sus4" }, { 7, "7b9" } }
+                                     : Degrees { { 0, "maj9" }, { 0, "add9" }, { 0, "6/9" }, { 5, "maj9" }, { 5, "add9" }, { 2, "m9" }, { 2, "m11" }, { 9, "m9" }, { 9, "m11" }, { 7, "9" }, { 7, "13" }, { 7, "9sus4" }, { 4, "7b9" } };
+        richer.addSectionHeader ("7ths");
+        for (auto& [degree, suffix] : sevenths)
+            if (auto c = chordFromName (pitchName ((tonic + degree) % 12, flats) + suffix)) add (richer, *c, c->name);
+        richer.addSectionHeader ("9ths, 11ths and 13ths");
+        for (auto& [degree, suffix] : ninths)
             if (auto c = chordFromName (pitchName ((tonic + degree) % 12, flats) + suffix)) add (richer, *c, c->name);
         for (int root = 0; root < 12; ++root)
         {
             juce::PopupMenu q;
-            for (auto* suffix : { "", "m", "7", "maj7", "m7", "sus2", "sus4", "dim" })
-                if (auto c = chordFromName (pitchName (root, flats) + suffix)) add (q, *c, c->name);
+            const std::vector<std::pair<const char*, std::vector<const char*>>> groups {
+                { "Triads",  { "", "m", "5", "sus2", "sus4", "dim", "aug" } },
+                { "6ths and 7ths", { "6", "m6", "7", "maj7", "m7", "m7b5", "dim7", "7sus4" } },
+                { "9ths",    { "add9", "madd9", "6/9", "9", "maj9", "m9", "7b9", "7#9", "9sus4" } },
+                { "11ths and 13ths", { "11", "m11", "13", "m13", "maj13" } } };
+            for (auto& [title, suffixes] : groups)
+            {
+                q.addSectionHeader (title);
+                for (auto* suffix : suffixes)
+                    if (auto c = chordFromName (pitchName (root, flats) + suffix)) add (q, *c, c->name);
+            }
             any.addSubMenu (pitchName (root, flats), q);
         }
-        m.addSubMenu ("Richer", richer);
+        m.addSubMenu ("Richer (7ths, 9ths...)", richer);
         m.addSubMenu ("Any chord", any);
         m.addSeparator();
         if (midBar)
@@ -1821,9 +1840,13 @@ namespace ss::ui
             m.addItem (9001, "Song Savant's chord here" + (songSavants.isNotEmpty() ? " (" + songSavants + ")" : juce::String()),
                        hasOwnChords (a, section) && songSavants != barNow);
         }
-        m.addItem (9002, "All of Song Savant's chords for the " + s.name, hasOwnChords (a, section));
         m.addSeparator();
         m.addItem (9004, "Copy these chords to...", sectionNamesInSong (a).size() > 1);
+        m.addSeparator();
+        m.addSectionHeader ("START OVER");
+        m.addItem (9002, "Clear the chords I picked in the " + s.name + " (Song Savant's come back)", hasOwnChords (a, section));
+        if (! isDrums())
+            m.addItem (9006, "Clear them and this part's notes in the " + s.name, hasOwnChords (a, section) || ! editor.pattern().notes.empty());
         m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withTargetScreenArea (screenArea),
                          [safe = juce::Component::SafePointer<PianoRollPage> (this), found, beat, screenArea] (int r)
         {
@@ -1835,6 +1858,8 @@ namespace ss::ui
                 safe->showChordMenu (beat, screenArea);
             }
             else if (r == 9002) safe->resetChords();
+            else if (r == 9005) safe->showTypeChords (beat);
+            else if (r == 9006) safe->clearChordsAndNotes();
             else if (r == 9004) safe->showCopyChords();
             else if (r == 9001 || r == 9003) safe->pickChordAt (beat, {});
             else if (r <= found.size()) safe->pickChordAt (beat, found[r - 1]);
@@ -1942,13 +1967,15 @@ namespace ss::ui
         return ! playsChords (editor.pattern().notes);        // like the part plays already (a chord when it's empty)
     }
 
-    void PianoRollPage::pickChordAt (int beat, const juce::String& chord)
+    void PianoRollPage::pickChordAt (int beat, const juce::String& chord)    { pickChordsAt ({ { beat, chord } }); }
+
+    void PianoRollPage::pickChordsAt (const std::vector<std::pair<int, juce::String>>& picks)
     {
         const auto& a = proc.song.arrangement;
-        if (section < 0 || section >= (int) a.sections.size()) return;
+        if (section < 0 || section >= (int) a.sections.size() || picks.empty()) return;
         const bool oneNote = putsOneNote();                   // (decided before anything changes)
         const auto before = beatsHere();
-        setBeatChord (proc.song.arrangement, plan, section, beat, chord);
+        for (auto& [beat, chord] : picks) setBeatChord (proc.song.arrangement, plan, section, beat, chord);
         const auto after = beatsHere();
         // your other parts' notes follow; Song Savant's follow by themselves
         proc.song.followChords (section, before, after, role, 1.0);
@@ -1963,9 +1990,10 @@ namespace ss::ui
                         notes = followChord (notes, (double) i, (double) i + 1.0, before[i], after[i], plan.key);
             // a chord picked: it goes in on that beat, in the keys you can see (what started there makes way, its length
             // and how hard it played kept)
-            const auto c = chordFromName (chord);
-            if (c.has_value() && beat < (int) after.size())
+            for (auto& [beat, chord] : picks)
             {
+                const auto c = chordFromName (chord);
+                if (! c.has_value() || beat >= (int) after.size()) continue;
                 double keepLength = 0.0;
                 int velocity = 0;
                 for (auto& n : notes)
@@ -1989,7 +2017,8 @@ namespace ss::ui
             {
                 editor.replaceAll (notes);
                 edited();
-                for (auto& n : editor.notes()) if (std::abs (n.n.start - beat) < 1.0e-6) preview (n.n.note);
+                const int first = picks.front().first;
+                for (auto& n : editor.notes()) if (std::abs (n.n.start - first) < 1.0e-6) preview (n.n.note);
             }
         }
         chordsChanged();
@@ -2001,6 +2030,61 @@ namespace ss::ui
         clearSectionChords (proc.song.arrangement, section);
         followChords (before);
         chordsChanged();
+    }
+
+    void PianoRollPage::clearChordsAndNotes()
+    {
+        // a clean start: Song Savant's chords back, and this part's notes in this section gone (UNDO brings the notes back)
+        const auto& a = proc.song.arrangement;
+        if (section < 0 || section >= (int) a.sections.size()) return;
+        const auto before = beatsHere();
+        clearSectionChords (proc.song.arrangement, section);
+        proc.song.followChords (section, before, beatsHere(), role, 1.0);      // (your other parts follow)
+        if (! isDrums() && ! editor.pattern().notes.empty())
+        {
+            editor.replaceAll ({});
+            edited();
+        }
+        status = "A clean start: the " + a.sections[(size_t) section].name + " has Song Savant's chords again, and this part's notes here are gone (UNDO brings them back).";
+        chordsChanged();
+    }
+
+    void PianoRollPage::showTypeChords (int beat)
+    {
+        const auto& a = proc.song.arrangement;
+        if (section < 0 || section >= (int) a.sections.size()) return;
+        const auto& s = a.sections[(size_t) section];
+        typePanel.onDone = [this, beat] (const juce::String& typed, bool repeat) { return putTypedChords (beat, typed, repeat); };
+        typePanel.setSize (juce::jmin (560, getWidth() - 16), 172);
+        typePanel.start ("TYPE A CHORD FOR BAR " + juce::String (beat / 4 + 1) + (beat % 4 != 0 ? ", BEAT " + juce::String (beat % 4 + 1) : juce::String())
+                             + " OF THE " + s.name.toUpperCase() + " (OR A FEW, ONE BAR EACH)",
+                         "REPEAT THEM TO THE END OF THE " + s.name.toUpperCase());
+        typePanel.setTopLeftPosition (juce::jlimit (8, juce::jmax (8, getWidth() - typePanel.getWidth() - 8), grid->getX() + 120), grid->getY() + 52);
+    }
+
+    juce::String PianoRollPage::putTypedChords (int beat, const juce::String& typed, bool repeat)
+    {
+        const auto& a = proc.song.arrangement;
+        if (section < 0 || section >= (int) a.sections.size()) return "No section picked.";
+        juce::String notKnown;
+        const auto names = chordsFromTyped (typed, notKnown);
+        if (notKnown.isNotEmpty())
+            return "Song Savant doesn't know \"" + notKnown + "\" as a chord. Try a letter, then the kind: Fm9, Bb13, Ebmaj9, C#m7b5, Gsus4, D/F#.";
+        if (names.isEmpty()) return "Type a chord first, like Fm9.";
+        const auto& s = a.sections[(size_t) section];
+        std::vector<std::pair<int, juce::String>> picks;
+        picks.push_back ({ beat, names[0] });
+        int bar = beat / 4 + 1;
+        for (int i = 1; i < names.size() && bar < s.bars; ++i, ++bar) picks.push_back ({ bar * 4, names[i] });
+        const int leftOver = names.size() - (int) picks.size();
+        if (repeat)
+            for (int i = 0; bar < s.bars; ++bar, ++i) picks.push_back ({ bar * 4, names[i % names.size()] });
+        pickChordsAt (picks);
+        status = names.joinIntoString (" ") + " in the " + s.name + " from bar " + juce::String (beat / 4 + 1)
+                 + (repeat ? ", repeated to its end" : juce::String())
+                 + (leftOver > 0 ? " (" + juce::String (leftOver) + " more than its bars: left out)" : juce::String()) + ".";
+        repaint();
+        return {};
     }
 
     std::vector<Chord> PianoRollPage::chordsHere() const
@@ -2049,6 +2133,24 @@ namespace ss::ui
         if (iv.size() < 3) iv = { 0, 4, 7 };
         std::sort (iv.begin(), iv.end());
         const int third = iv[1], fifth = iv[2];
+        // a chord with more than a 7th in its name (a 6th, 9th, 11th, 13th, an added or altered note, a dim7): its own
+        // notes, whatever the voicing, or it wouldn't be the chord you picked (Fm9: F Ab C Eb G)
+        const bool colour = std::any_of (iv.begin(), iv.end(), [&] (int i) { return i != 0 && i != third && i != fifth && i != 10 && i != 11; });
+        if (colour && iv.back() != 12)
+        {
+            if (iv.size() >= 6) iv.erase (std::find (iv.begin(), iv.end(), fifth));   // 11ths and 13ths: the fifth makes room
+            if (voicing == Voicing::spread)
+            {
+                // the root and fifth low, the rest an octave up
+                std::vector<int> v { 0 };
+                if (std::find (iv.begin(), iv.end(), 7) != iv.end()) v.push_back (7);
+                for (auto i : iv) if (i != 0 && i != 7) v.push_back (i < 12 ? i + 12 : i);
+                std::sort (v.begin(), v.end());
+                v.erase (std::unique (v.begin(), v.end()), v.end());
+                return v;
+            }
+            return iv;
+        }
         switch (voicing)
         {
             case Voicing::triad:

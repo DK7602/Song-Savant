@@ -1086,7 +1086,13 @@ namespace ss
         int bestScore = 1000;
         int rank = 0;
         static const char* suffixes[] = { "", "m", "7", "maj7", "m7", "sus4", "sus2", "dim", "aug", "6", "m6", "9", "m9", "maj9", "add9", "7sus4" };
-        for (auto* suffix : suffixes)
+        // richer chords (1.23.0): only when every note you play is one of theirs (a 9th, 11th or 13th may leave out its
+        // 5th, the way players do, when its root is the lowest note), so a C with a stray note is still C
+        static const char* richer[] = { "madd9", "6/9", "m6/9", "m7b5", "dim7", "m(maj7)", "13", "m13", "maj13", "m11", "11", "9sus4",
+                                        "7b9", "7#9", "7#11", "maj7#11", "13sus4" };
+        std::vector<const char*> everyKind (std::begin (suffixes), std::end (suffixes));
+        everyKind.insert (everyKind.end(), std::begin (richer), std::end (richer));
+        for (auto* suffix : everyKind)
         {
             for (int root = 0; root < 12; ++root)
             {
@@ -1094,7 +1100,10 @@ namespace ss
                 if (! c.has_value()) continue;
                 auto cp = c->pitchClasses();
                 std::sort (cp.begin(), cp.end());
-                if (cp != pcs) continue;
+                auto noFifth = cp;
+                const int fifth = (c->root + 7) % 12;
+                if (cp.size() >= 5) noFifth.erase (std::remove (noFifth.begin(), noFifth.end(), fifth), noFifth.end());
+                if (cp != pcs && (noFifth == cp || noFifth != pcs || c->root != bassPc)) continue;   // (no 5th: its root in the bass)
                 const int score = (root == bassPc ? 0 : 100) + rank;     // the bass as the root first, then the plainest name
                 if (score < bestScore) { bestScore = score; best = c; }
             }

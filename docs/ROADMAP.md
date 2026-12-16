@@ -500,7 +500,7 @@ Built in steps, each one a build the owner can try:
     (`SongSession::setSongShape`, `arrangementAside`, `patternsAside`, saved with the song), coming out brings them back.
   - **+ ADD SECTION** after the last section on ARRANGE (any song).
   - **Your own chords** (any song): click a bar's chord along the top of the piano roll: the key's chords with their
-    numerals, Richer (sus, 7ths), Any chord (12 roots x major, m, 7, maj7, m7, sus2, sus4, dim), Song Savant's chord
+    numerals, Richer (7ths; 9ths and more since 1.23.0), Any chord (12 roots x 29 kinds since 1.23.0), Type a chord, Song Savant's chord
     here, All of Song Savant's chords. Stored per section (`ArrangementSection::chords` + `ownChords`) and set in every
     section of that name (`setSectionChord`, `clearSectionChords`, `styleChords`). Suggested parts follow them (they
     read `sectionChords`); your own notes don't move.
@@ -667,6 +667,27 @@ Built in steps, each one a build the owner can try:
     beat rename the strip there (`chordFromNotes`: exact pitch classes, the bass as the root first, then the
     plainest name; `setBeatChord`, without moving any notes).
   - Every key on the keyboard has its name (C's and the key note bold).
+- **Typed chords, 9ths and START OVER** *(1.23.0; the owner: "I need to be able to type in a chord and it accurately
+  display. I would also like 9ths ... a modern R&B progression Fm9, Bb13, EbMaj9, Cm9 ... an option to remove the chords
+  in a section so if I want to start over I can quickly reset the chords")*:
+  - One table of chord kinds (`StarterParts.cpp` `chordKinds`: 41, from triads, 5 and sus to 6/9, m7b5, dim7, 7b9, 7#9,
+    7#11, 11, m11, 13, m13, maj13), read by `findKind` the ways charts write them (maj / Maj / M / triangle, m / min / mi
+    / -, ø, °, parentheses, aliases like 7+5, 9sus). `chordFromName` stays lenient (an unknown kind is the plain major
+    or minor chord, so old songs open); `chordFromTyped` refuses one; `chordsFromTyped` reads a progression (spaces,
+    commas, bar lines, dashes). 9ths, 11ths and 13ths are an octave up in `intervals`. Slash chords keep their name
+    ("G/B": `Chord::bass`, `lowest()`; the bass line plays it and `pitchClasses` includes it). The 11th keeps its 3rd.
+  - The piano roll's chord menu: **Type a chord (or a few)...** (`TypeChordsPanel` in Widgets: the box, REPEAT THEM TO
+    THE END, PUT IN, CANCEL; a word it can't read is named in red and the box stays), Richer split into 7ths and "9ths,
+    11ths and 13ths" that stay in the key, Any chord grouped (Triads, 6ths and 7ths, 9ths, 11ths and 13ths).
+    `pickChordsAt` puts several in as one step.
+  - `voiced`: a chord with more than a 7th (any interval besides the root, 3rd, 5th, b7, 7) plays all its notes in
+    TRIAD and 7TH (the 5th dropped from an 11th or 13th); SPREAD puts the root and 5th low and the rest up an octave.
+    Song Savant's own parts (`voice`) drop the plain 5th first, then the 9th under an 11th or 13th.
+  - `chordFromNotes` knows the richer kinds, but only when every note played is one of theirs (a chord of 5 or more
+    notes may leave out its 5th when its root is the lowest note: Bb D Ab C G is Bb13), after the old ones so old names stay; the closest-chord guess
+    for a chord with stray notes still uses only the plain kinds (a C with a stray F is C, not Cadd11).
+  - START OVER at the bottom of the menu: "Clear the chords I picked" (what "All of Song Savant's chords" was) and
+    "Clear them and this part's notes" (`clearChordsAndNotes`, UNDO brings the notes back).
 - **The parts' names stay put** *(1.22.1; the owner: "freeze this part column so I can still see as I scroll")*: the
   map's names, M / S and + ADD PART are drawn over the scrolled map at the view's left (`ArrangementGrid::stickX`,
   `paintOverChildren` -> `drawLabels`, an opaque column with a soft edge); their hit areas follow it, and boxes
