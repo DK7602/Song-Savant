@@ -30,3 +30,6 @@
   highlights, subtitles, cards, the narrator (Piper, offline; LJ Speech is public domain) and the music;
   `--preview 12,60` writes stills, `--schedule` lists when each part starts.
 - Never commit anything read from the owner's computer (scan reports can contain their file names).
+- **The Grabber Audio Cloud** (working away from home, all five apps): the plan is `docs/CLOUD-PLAN.md`. Step 1 is being
+  built in `cloud/` (staging until it moves to its own repository): read `cloud/PROGRESS.md` and carry on from the first
+  unticked item, committing and pushing after each piece. `cloud/` is not part of the app's build.
