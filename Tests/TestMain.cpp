@@ -1562,6 +1562,7 @@ namespace
             root.deleteRecursively();
             const auto e = root.getChildFile ("E"), d = root.getChildFile ("D");
             e.getChildFile ("Samples").createDirectory();
+            ga::setHomeForTests (root.getChildFile ("Home"));   // (the Mac's temporary folder is inside the real home folder)
             ga::setVolumesForTests ([e] { return std::vector<ga::Volume> { { "1A2B-3C4D", "SanDisk Extreme", e, false, true } }; });
             juce::MemoryBlock state;
             {
@@ -1589,6 +1590,7 @@ namespace
                        "the SanDisk unplugged: its folder is kept (not lost), and found again when it's back");
             }
             ga::setVolumesForTests (nullptr);
+            ga::setHomeForTests ({});
             root.deleteRecursively();
         }
     }

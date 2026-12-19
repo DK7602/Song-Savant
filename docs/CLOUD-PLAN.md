@@ -205,6 +205,13 @@ by GitHub Actions with `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. It gr
   - `drums.wav`: the drums alone
   - `map.json`: the song id, tempo, time signature, bars, the sections (name, start bar, bars, energy), and every
     kick / snare / hat / 808 hit (bar, beat, drum)
+  - Built in 1.24.0 (`Source/core/ForKoolaidMan.*`). WAVs: stereo, 24-bit, 44.1 kHz, the song's length plus one
+    second, both the same length and level (drums.wav is song.wav with every other part muted). map.json:
+    `{ "format": 1, "app": "Song Savant", "songId", "name", "bpm", "key": "A Minor", "timeSignature": "4/4", "bars",
+    "sections": [{ "name", "startBar" (from 1), "bars", "energy" (1-5), "drums": "off" | "light" | "groove" | "build" |
+    "full" }], "hits": [{ "bar" (from 1), "beat" (1.0 to 4.999), "drum": "kick" | "snare" | "hat" | "808", "velocity" }] }`.
+    A rim or clap counts as "snare"; an 808 bass part's notes count as "808". Written on every SAVE SONG and for every
+    song the cloud brings down; renamed (the "name") and removed with the song.
 - **Groove Grabber away:** SEND TO GROOVE GRABBER works the same; the saved kit arrives through `gg.kit` or the
   Kits folder, the same as at home.
 
