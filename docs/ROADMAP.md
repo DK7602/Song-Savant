@@ -817,6 +817,12 @@ Built in steps, each one a build the owner can try:
 - Learns your taste (thumbs up and down, favourites, go-to sounds).
 
 ### Phase 4: Later
+- **Working away from home: the Grabber Audio Cloud** *(planned December 2026, not built; the owner: "build a complete
+  song on vacation and drag n drop my parts when I get home", with the home PC as "home base")*. One cloud on the
+  owner's Cloudflare for Song Savant, Groove Grabber, Sample Snagger, Key Compass and Koolaid Man, one sync code; the
+  laptop suggests sounds from the home PC's list; sync options only for apps installed on that computer; sounds found
+  by their drive (the SanDisk), not the drive letter; Groove Grabber stand-ins, real samples off the drive and TAKE ON
+  TRIP; Koolaid Man's Sync to Song Savant. The full plan, decisions and build order: `docs/CLOUD-PLAN.md`.
 - More instrument readers (full level), more plugin profiles.
 - Mac polish and notarised installer.
 - Optional online AI mode.
