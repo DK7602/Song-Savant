@@ -1,0 +1,146 @@
+# The Grabber Audio Cloud: tests the server and the apps' shared piece on every push, then puts the server on
+# Cloudflare (main only) and checks the live copy.
+# Needs two repository secrets: CLOUDFLARE_API_TOKEN (Workers Scripts, D1 and Workers R2 Storage: Edit) and
+# CLOUDFLARE_ACCOUNT_ID. The first deploy makes the database and the file storage; later ones find them.
+name: Grabber Audio Cloud
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: cloud-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  server:
+    name: Server tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Clean-up and forget
+        run: node --no-warnings server/test/unit.mjs
+      - name: Every endpoint, on a small local cloud
+        run: |
+          QUOTA_BYTES=200000 node --no-warnings server/test/local-server.mjs 8787 &
+          sleep 2
+          node server/test/smoke.mjs http://127.0.0.1:8787
+
+  client:
+    name: Client tests (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ ubuntu-24.04, windows-latest, macos-latest ]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Linux libraries
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libcurl4-openssl-dev
+      - name: Build
+        shell: bash
+        run: |
+          cmake -S client/tests -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --config Release --parallel 4
+      - name: Test against a local cloud
+        shell: bash
+        run: |
+          QUOTA_BYTES=2000000 node --no-warnings server/test/local-server.mjs 8787 &
+          sleep 2
+          exe=$(ls build/GACloudTests_artefacts/Release/GACloudTests* build/GACloudTests_artefacts/GACloudTests* 2>/dev/null | grep -v '\.pdb$' | head -1)
+          echo "Running $exe"
+          "$exe" http://127.0.0.1:8787
+
+  deploy:
+    name: Deploy to Cloudflare
+    needs: [ server, client ]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Check the Cloudflare secrets are there
+        env:
+          TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$TOKEN" ] || [ -z "$ACCOUNT" ]; then
+            echo "::error::Add the CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID repository secrets (Settings > Secrets and variables > Actions)"
+            exit 1
+          fi
+          # copied from a phone they often pick up a line break or a space: take those out
+          token=$(printf '%s' "$TOKEN" | LC_ALL=C tr -cd 'A-Za-z0-9_-')
+          account=$(printf '%s' "$ACCOUNT" | LC_ALL=C tr -cd 'A-Za-z0-9')
+          if [ ${#token} -gt 90 ] || [ ${#token} -lt 30 ]; then
+            echo "::error::The CLOUDFLARE_API_TOKEN secret should be just the token (about 50 letters and numbers). It has ${#token}. Paste it again with the copy button next to the token."
+            exit 1
+          fi
+          echo "::add-mask::$token"
+          echo "::add-mask::$account"
+          if ! printf '%s' "$account" | grep -Eq '^[0-9a-fA-F]{32}$'; then
+            echo "::error::CLOUDFLARE_ACCOUNT_ID should be the 32 letters and numbers from the dashboard address (dash.cloudflare.com/<account id>/...)"
+            exit 1
+          fi
+          echo "CLOUDFLARE_API_TOKEN=$token" >> "$GITHUB_ENV"
+          echo "CLOUDFLARE_ACCOUNT_ID=$account" >> "$GITHUB_ENV"
+
+      - name: The database and the file storage (made the first time)
+        working-directory: server
+        run: |
+          set -e
+          wr="npx --yes wrangler@4"
+          find_db() { $wr d1 list --json 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const l=JSON.parse(s);const d=l.find(x=>x.name==="grabber-audio-cloud");process.stdout.write(d?d.uuid:"")}catch{}})'; }
+          id=$(find_db)
+          if [ -z "$id" ]; then
+            echo "::notice::Making the database (first deploy)"
+            $wr d1 create grabber-audio-cloud
+            id=$(find_db)
+          fi
+          if [ -z "$id" ]; then
+            echo "::error::Couldn't make or find the D1 database. The token needs D1: Edit."
+            exit 1
+          fi
+          sed -i "s/FILLED-IN-BY-THE-DEPLOY/$id/" wrangler.toml
+          if ! $wr r2 bucket list 2>&1 | grep -q 'grabber-audio-cloud'; then
+            echo "::notice::Making the file storage (first deploy)"
+            if ! $wr r2 bucket create grabber-audio-cloud; then
+              echo "::error::Couldn't make the R2 bucket. Turn R2 on in the Cloudflare dashboard (R2 Object Storage) and give the token Workers R2 Storage: Edit."
+              exit 1
+            fi
+          fi
+          $wr d1 execute grabber-audio-cloud --remote --file schema.sql
+
+      - name: Deploy
+        id: deploy
+        working-directory: server
+        run: |
+          set -o pipefail
+          npx --yes wrangler@4 deploy 2>&1 | tee ../deploy.log
+          url=$(grep -o 'https://[a-zA-Z0-9.-]*workers\.dev' ../deploy.log | head -1)
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+
+      - name: Check the live cloud
+        env:
+          URL: ${{ steps.deploy.outputs.url }}
+        run: |
+          if [ -z "$URL" ]; then echo "::error::Couldn't find the cloud's address in the deploy output"; exit 1; fi
+          echo "::notice::The Grabber Audio Cloud: $URL"
+          if ! grep -q "\"$URL\"" client/grabber_cloud/ga_Settings.cpp; then
+            echo "::warning::The apps look for the cloud at a different address: change defaultServerUrl() in client/grabber_cloud/ga_Settings.cpp to $URL"
+          fi
+          sleep 5
+          node server/test/smoke.mjs "$URL"

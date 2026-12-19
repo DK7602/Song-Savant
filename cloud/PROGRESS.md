@@ -14,8 +14,13 @@ once the owner has made it. Nothing here is part of the Song Savant app's build.
 - [x] 5. ... the drive rule (sounds found by their drive's id, not its letter; old paths moved over)
 - [x] 6. ... the sync client: create / join, changes, put with conflicts, blobs, an offline outbox, the device item
 - [x] 7. The client's tests (a console runner against the local server; the drive rule with a pretend E: and D:)
-- [ ] 8. GitHub Actions for the new repository: test everything, then deploy (D1 database, R2 bucket, schema)
+- [x] 8. GitHub Actions for the new repository: test everything, then deploy (D1 database, R2 bucket, schema)
 - [ ] 9. Setup steps for the owner (the repository, the Cloudflare token and secrets) and the move to the new repository
+  - [x] 9a. The steps, in plain words: `README.md`
+  - [ ] 9b. The owner makes the repository Grabber-Audio-Cloud (offered to them); then copy this folder's contents
+        to its root (`.github/` included), push to `main`, and remove `cloud/` from Song Savant (a short note stays)
+  - [ ] 9c. The owner adds the two secrets and runs the workflow; check it went green and the address matches
+        `defaultServerUrl()`
 
 ## Notes for whoever carries on
 - Server tests: `cd cloud/server && node --no-warnings test/unit.mjs`, then `QUOTA_BYTES=200000 node --no-warnings
@@ -31,3 +36,5 @@ once the owner has made it. Nothing here is part of the Song Savant app's build.
   Call `ga::markInstalled` at start-up, keep one `ga::Sync` per app, and run `ga::upgradePath` over saved sound paths.
 - The drive rule's Windows part (`GetVolumeInformationW`) is only built and checked on Windows: item 8's workflow
   builds and runs the client tests on Windows too.
+- The workflow (`.github/workflows/cloud.yml`) expects this folder to be the repository's root. It hasn't run yet: it
+  first runs when this moves to Grabber-Audio-Cloud, so watch that run's Windows and Mac client builds.
