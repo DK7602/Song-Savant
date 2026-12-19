@@ -1,0 +1,24 @@
+# Grabber Audio Cloud (a Cloudflare Worker with a D1 database and an R2 bucket). See ../../docs/CLOUD-PLAN.md.
+# GitHub deploys it (.github/workflows/cloud.yml): it makes the database and the bucket the first time and fills in
+# database_id below, then applies schema.sql.
+name = "grabber-audio-cloud"
+main = "src/index.js"
+compatibility_date = "2026-09-01"
+workers_dev = true
+preview_urls = false
+
+[[d1_databases]]
+binding = "DB"
+database_name = "grabber-audio-cloud"
+database_id = "FILLED-IN-BY-THE-DEPLOY"
+
+[[r2_buckets]]
+binding = "BLOBS"
+bucket_name = "grabber-audio-cloud"
+
+# once a day: remove files nothing has used for 30 days
+[triggers]
+crons = ["17 4 * * *"]
+
+[observability]
+enabled = true
