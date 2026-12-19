@@ -223,7 +223,9 @@ namespace ss::ui
             g.drawFittedText (sound->name, in.removeFromTop (38.0f * u).toNearestInt(), juce::Justification::centred, 2, 0.85f);
             g.setColour (p.gold);
             g.setFont (sans (14.5f * u, true));
-            g.drawFittedText (sound->source == "Plug-in" ? juce::String ("Plug-in: pick inside") : sound->instrument,
+            // away (the laptop): a sound that's only on your home computer says so
+            g.drawFittedText ((sound->source == "Plug-in" ? juce::String ("Plug-in: pick inside") : sound->instrument)
+                                  + (sound->atHome ? juce::String ("  (at home)") : juce::String()),
                               in.removeFromTop (21.0f * u).toNearestInt(), juce::Justification::centred, 1, 0.8f);
         }
         else
@@ -986,6 +988,7 @@ namespace ss::ui
             g.setFont (sans (14.5f, true));
             juce::String inst = snd->source == "Plug-in" ? juce::String ("Plug-in  |  you pick the sound inside it") : snd->instrument;
             if (snd->library.isNotEmpty() && snd->source != "Plug-in") inst << "  |  " << snd->library;
+            if (snd->atHome) inst << "  |  on your home computer (not on this one)";
             g.drawText (inst, why.removeFromTop (22.0f), juce::Justification::centredLeft, true);
 
             // its tags, as chips

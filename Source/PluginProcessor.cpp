@@ -2,12 +2,54 @@
 #include "PluginEditor.h"
 #include "core/Paths.h"
 #include "core/DrumLanes.h"
+#include <grabber_cloud/grabber_cloud.h>
+
+namespace
+{
+    // "Only what you have": the other Grabber Audio apps see Song Savant is on this computer (the app or the plug-in)
+    void markSongSavantInstalled (juce::AudioProcessor::WrapperType type)
+    {
+        auto format = ga::Format::standalone;
+        auto file = juce::File::getSpecialLocation (juce::File::currentApplicationFile);
+        if (type != juce::AudioProcessor::wrapperType_Standalone && type != juce::AudioProcessor::wrapperType_Undefined)
+        {
+            format = type == juce::AudioProcessor::wrapperType_AudioUnit ? ga::Format::au
+                   : type == juce::AudioProcessor::wrapperType_LV2 ? ga::Format::lv2 : ga::Format::vst3;
+            // the plug-in's own file, or the bundle (Song Savant.vst3) it's inside
+            file = juce::File::getSpecialLocation (juce::File::currentExecutableFile);
+            for (auto f = file; f.getParentDirectory() != f; f = f.getParentDirectory())
+                if (f.hasFileExtension ("vst3;component;lv2")) { file = f; break; }
+        }
+        if (type == juce::AudioProcessor::wrapperType_Undefined) return;      // (the tests: not an app or a plug-in)
+        ga::markInstalled (ga::apps::songSavant, SS_VERSION, format, file);
+    }
+}
 
 SongSavantProcessor::SongSavantProcessor()
     : juce::AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true))
 {
     locationProvider = [] { return ss::SystemLocations::forThisComputer(); };
+    markSongSavantInstalled (wrapperType);
     setKeyboardPart (ss::PartType::chords, ss::Kind::piano);
+
+    // away (the laptop): suggest from the home computer's list; at home: send the list to the cloud after each read
+    auto* link = &cloud.get();
+    catalog.finish = [link] (const ss::Catalog& here)
+    {
+        if (ss::cloud::Link::isAway())
+            if (auto home = link->homeLibrary(); home != nullptr && ! home->sounds.empty())
+                return ss::cloud::awayCatalog (here, *home);
+        return here;
+    };
+    catalog.onBuilt = [link] (std::shared_ptr<const ss::Catalog> c) { link->publishLibrary (c); };
+    cloud->addListener (this);
+    cloud->start();
+}
+
+SongSavantProcessor::~SongSavantProcessor()
+{
+    cloud->removeListener (this);
+    // (the catalog's thread may still be finishing: it stops before `cloud` goes, which its `finish` uses)
 }
 
 //==============================================================================
@@ -283,8 +325,11 @@ void SongSavantProcessor::getStateInformation (juce::MemoryBlock& dest)
     x.setAttribute ("version", SS_VERSION);
     x.setAttribute ("page", page);
     x.addChildElement (song.toXml().release());
+    // kept by their drive, not its letter (a folder on the SanDisk is found as E: at home and D: on the laptop)
     for (auto& f : extraFolders)
-        x.createNewChildElement ("ExtraFolder")->setAttribute ("path", f.getFullPathName());
+        x.createNewChildElement ("ExtraFolder")->setAttribute ("path", ga::toPortable (f));
+    for (auto& p : extraFoldersNotHere)
+        x.createNewChildElement ("ExtraFolder")->setAttribute ("path", p);
     copyXmlToBinary (x, dest);
 }
 
@@ -296,9 +341,14 @@ void SongSavantProcessor::setStateInformation (const void* data, int size)
     if (auto* s = x->getChildByName ("Song")) song.fromXml (*s);
     // (projects saved before 1.0.2 also hold the drag test's answers, "DragTests": no longer used)
     extraFolders.clear();
+    extraFoldersNotHere.clear();
     for (auto* e : x->getChildWithTagNameIterator ("ExtraFolder"))
-        if (juce::File f (e->getStringAttribute ("path")); f.isDirectory())
-            extraFolders.addIfNotAlreadyThere (f);
+    {
+        const auto stored = ga::upgradePath (e->getStringAttribute ("path"));
+        const auto found = ga::fromPortable (stored);
+        if (found.connected && found.file.isDirectory()) extraFolders.addIfNotAlreadyThere (found.file);
+        else if (ga::isPortable (stored) && ! found.connected) extraFoldersNotHere.addIfNotAlreadyThere (stored);   // (its drive isn't plugged in: kept)
+    }
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()   { return new SongSavantProcessor(); }

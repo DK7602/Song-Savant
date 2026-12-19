@@ -4,7 +4,7 @@
 
 namespace ss::ui
 {
-    MainView::MainView (SongSavantProcessor& p) : proc (p), songPage (p), libraryPage (p), setupPage (p), drumMapsPage (p), masterclassPage (p), arrangePage (p), favoritesPage (p), pianoRoll (p)
+    MainView::MainView (SongSavantProcessor& p) : proc (p), songPage (p), libraryPage (p), setupPage (p), drumMapsPage (p), masterclassPage (p), arrangePage (p), favoritesPage (p), pianoRoll (p), cloudPanel (*p.cloud)
     {
         setLookAndFeel (&lookAndFeel);
         owl = owlImage();
@@ -26,6 +26,9 @@ namespace ss::ui
         helpBtn.setTooltip ("The manual (F1)");
         helpBtn.onClick = [this] { showHelp(); };
         addAndMakeVisible (helpBtn);
+        cloudBtn.setTooltip ("Work away from home: your songs on your laptop (the Grabber Audio Cloud)");
+        cloudBtn.onClick = [this] { showCloud(); };
+        addAndMakeVisible (cloudBtn);
         arrangeTab.onClick = [this] { showPage (arrange); };
         // DRUM MAPS: from MAKE A DRUM MAP (the drum card, the LIBRARY), and BACK to where it came from
         auto makeDrumMap = [this] (const juce::String& kitName, const juce::String& instrument)
@@ -103,6 +106,12 @@ namespace ss::ui
         addChildComponent (help);              // over everything, when it's open
         welcome.onManual = [this] { showHelp(); };
         addChildComponent (welcome);
+        // songs that came down from the cloud show in FAVS; the cloud button says when something needs you
+        cloudPanel.onChanged = [this] { favoritesPage.refreshLists(); updateCloudButton(); };
+        cloudPanel.onClose = [this] { cloudBtn.setToggleState (false, juce::dontSendNotification); updateCloudButton(); };
+        addChildComponent (cloudPanel);
+        updateCloudButton();
+        cloudWatch.startTimer (3000);
         showPage (proc.page);
         // the very first time Song Savant opens: what it does, in three steps
         if (! readFlag (WelcomePanel::seenKey))
@@ -110,6 +119,25 @@ namespace ss::ui
             {
                 if (safe != nullptr) { safe->welcome.setBounds (safe->getLocalBounds()); safe->welcome.show(); }
             });
+    }
+
+    void MainView::showCloud()
+    {
+        cloudBtn.setToggleState (true, juce::dontSendNotification);
+        cloudPanel.setBounds (getLocalBounds());
+        cloudPanel.show();
+    }
+
+    void MainView::updateCloudButton()
+    {
+        const bool on = ss::cloud::Link::isOn();
+        const bool needsYou = on && ! proc.cloud->clashes().empty();
+        if (on != cloudBtn.on || needsYou != cloudBtn.needsYou)
+        {
+            cloudBtn.on = on;
+            cloudBtn.needsYou = needsYou;
+            cloudBtn.repaint();
+        }
     }
 
     MainView::~MainView()
@@ -297,7 +325,7 @@ namespace ss::ui
         const int pad = narrow ? 26 : 40;
         auto tabWidth = [&font, pad] (PillButton& b) { return (int) juce::GlyphArrangement::getStringWidth (font, b.getButtonText()) + pad; };
         const int gapW = narrow ? 6 : 8;
-        int total = 40 + 8 + 40 + 8 + 40 + 12;
+        int total = 40 + 8 + 40 + 8 + 40 + 8 + 40 + 12;
         for (auto* t : { &songTab, &arrangeTab, &masterclassTab, &favoritesTab, &libraryTab }) total += tabWidth (*t) + gapW;
         auto tabs = header.removeFromRight (total).withSizeKeepingCentre (total, 40).translated (0, -8);
         for (auto* t : { &libraryTab, &favoritesTab, &masterclassTab, &arrangeTab, &songTab })
@@ -311,7 +339,9 @@ namespace ss::ui
         themeBtn.setBounds (tabs.removeFromRight (40));
         tabs.removeFromRight (8);
         helpBtn.setBounds (tabs.removeFromRight (40));
-        midiLight.setBounds (helpBtn.getX() - 72, helpBtn.getY() + 9, 62, 22);
+        tabs.removeFromRight (8);
+        cloudBtn.setBounds (tabs.removeFromRight (40));
+        midiLight.setBounds (cloudBtn.getX() - 72, cloudBtn.getY() + 9, 62, 22);
         headerArea = header.withTrimmedRight (16).toFloat();
         subtitleArea = juce::Rectangle<float> ((float) libraryTab.getRight() - 300.0f, (float) libraryTab.getBottom() + 4.0f, 300.0f, 18.0f);
         songPage.setBounds (r);
@@ -324,5 +354,6 @@ namespace ss::ui
         pianoRoll.setBounds (r);
         help.setBounds (getLocalBounds());
         welcome.setBounds (getLocalBounds());
+        cloudPanel.setBounds (getLocalBounds());
     }
 }

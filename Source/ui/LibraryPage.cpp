@@ -330,7 +330,7 @@ namespace ss::ui
             else { g.setColour (p.dim.withAlpha (selected ? 0.9f : 0.45f)); g.strokePath (heart, juce::PathStrokeType (1.3f)); }
         }
         const bool hid = hidden::isHidden (s);
-        juce::String badge = hid ? "NOT IN MY LIBRARY" : ! s.owned ? "NOT OWNED" : s.yours ? "YOURS" : juce::String();
+        juce::String badge = hid ? "NOT IN MY LIBRARY" : ! s.owned ? "NOT OWNED" : s.atHome ? "AT HOME" : s.yours ? "YOURS" : juce::String();
         if (badge.isNotEmpty())
         {
             g.setColour (hid || ! s.owned ? p.warn : p.good);

@@ -29,6 +29,7 @@ namespace ss
         bool owned = true;            // false: you'd have to buy it (Arturia "buy")
         bool yours = false;           // a preset you saved yourself
         bool guessed = false;         // its kind was guessed from its name
+        bool atHome = false;          // away (the laptop): from the home computer's list, and not on this computer
         juce::String location;        // file path or MediaBay address, for reference
         juce::String searchText;      // everything above in lower case, words separated by single spaces, for searching
         juce::String stylesText;      // the styles in lower case

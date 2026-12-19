@@ -4,6 +4,7 @@
 //   SSTests --real       also scan this computer for real and print the summary (a smoke test; nothing is changed)
 #include <set>
 #include "FakeComputer.h"
+#include <grabber_cloud/grabber_cloud.h>
 #include "core/SetupScan.h"
 #include "core/ScanJob.h"
 #include "core/Report.h"
@@ -4535,6 +4536,15 @@ int main (int argc, char** argv)
    #else
     setenv ("SS_TEST_HOME", testHome.toRawUTF8(), 1);
    #endif
+    // the Grabber Audio Cloud's shared folder (settings, the installed apps): a made-up one, never the real one (also
+    // for the plug-in the tests load in the scanner, another program: it reads the environment variable)
+    const auto sharedTest = home.getChildFile ("grabber-audio").getFullPathName();
+   #if JUCE_WINDOWS
+    _putenv_s ("GRABBER_AUDIO_TEST_FOLDER", sharedTest.toRawUTF8());
+   #else
+    setenv ("GRABBER_AUDIO_TEST_FOLDER", sharedTest.toRawUTF8(), 1);
+   #endif
+    ga::setSharedFolderForTests (juce::File (sharedTest));
 
     auto fc = sstest::makeFakeComputer (home.getChildFile ("computer"));
 

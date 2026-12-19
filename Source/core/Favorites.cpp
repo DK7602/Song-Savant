@@ -205,6 +205,35 @@ namespace ss
         }
 
         juce::File folder()         { return paths::documentsDir().getChildFile ("My Songs"); }
+
+        juce::String newSongId()    { return juce::Uuid().toString().substring (0, 20); }
+
+        juce::String songId (const juce::File& f)
+        {
+            juce::XmlDocument doc (f);
+            auto x = doc.getDocumentElementIfTagMatches ("SongSavantSong");
+            return x != nullptr ? x->getStringAttribute ("songId") : juce::String();
+        }
+
+        juce::String ensureSongId (const juce::File& f)
+        {
+            auto x = juce::XmlDocument::parse (f);
+            if (x == nullptr || ! x->hasTagName ("SongSavantSong")) return {};
+            if (const auto id = x->getStringAttribute ("songId"); id.isNotEmpty()) return id;
+            const auto id = newSongId();
+            x->setAttribute ("songId", id);
+            return x->writeTo (f) ? id : juce::String();
+        }
+
+        juce::File fileForId (const juce::String& id)
+        {
+            if (id.isEmpty()) return {};
+            for (auto& f : folder().findChildFiles (juce::File::findFiles, false, "*" + extension))
+                if (songId (f) == id) return f;
+            return {};
+        }
+
+        void backUpForCloud (const juce::File& f, const juce::String& why)   { backUp (f, why); }
         juce::File backupFolder()   { return folder().getChildFile ("Backups"); }
 
         std::vector<SavedSong> list()
@@ -270,13 +299,16 @@ namespace ss
             folder().createDirectory();
             // the same name: saved over (a copy of the old one goes to Backups first)
             juce::File target;
+            juce::String id;
             if (auto existing = find (name))
             {
                 backUp (existing->file, "before saving over");
                 target = existing->file;
+                id = songId (target);                 // (the same song: the same id)
             }
             else
                 target = folder().getNonexistentChildFile (fileNameFor (name), extension, false);
+            x.setAttribute ("songId", id.isNotEmpty() ? id : newSongId());
             return x.writeTo (target) ? target : juce::File();
         }
 
@@ -337,6 +369,7 @@ namespace ss
             x->removeAttribute ("backupWhy");
             x->removeAttribute ("backupTime");
             x->setAttribute ("name", name);
+            x->setAttribute ("songId", newSongId());   // (a song of its own)
             x->setAttribute ("saved", juce::String (juce::Time::getCurrentTime().toMilliseconds()));
             folder().createDirectory();
             const auto target = folder().getNonexistentChildFile (fileNameFor (name), extension, false);

@@ -10,16 +10,22 @@
 #include "core/Report.h"
 #include "core/SketchPlayer.h"
 #include "core/PatternEdit.h"
+#include "core/CloudLink.h"
 
-class SongSavantProcessor : public juce::AudioProcessor
+class SongSavantProcessor : public juce::AudioProcessor,
+                            private ss::cloud::Link::Listener
 {
 public:
     SongSavantProcessor();
-    ~SongSavantProcessor() override = default;
+    ~SongSavantProcessor() override;
+
+    // the Grabber Audio Cloud (one link for every Song Savant in this program; it outlives the catalog below)
+    juce::SharedResourcePointer<ss::cloud::Link> cloud;
 
     // the setup check
     ss::ScanJob scan;
     juce::Array<juce::File> extraFolders;
+    juce::StringArray extraFoldersNotHere;                   // added folders on a drive that isn't plugged in (kept for when it is)
     std::function<ss::SystemLocations()> locationProvider;   // the real computer, or a fake one in the tests
 
     void startScan();
@@ -115,6 +121,7 @@ public:
     void setStateInformation (const void*, int) override;
 
 private:
+    void homeLibraryChanged() override              { catalog.refinish(); }
     void applySolo();
     SketchMode sketchMode = SketchMode::loop;
     std::shared_ptr<const ss::SketchSong> loopSketch, songSketch, sectionSketch;

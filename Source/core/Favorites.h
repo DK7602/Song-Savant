@@ -65,8 +65,16 @@ namespace ss
         juce::File rename (const juce::File&, const juce::String& newName);   // the renamed file (none if the name is taken)
         bool remove (const juce::File&);                              // (a copy goes to Backups)
 
+        // The song's own id (kept through saves and renames; the cloud knows it by this). Songs saved before 1.24.0
+        // get one the first time they're asked (it's written into the file).
+        juce::String songId (const juce::File&);
+        juce::String ensureSongId (const juce::File&);
+        // Where a song with this id is in My Songs (none: not here)
+        juce::File fileForId (const juce::String& id);
+
         struct Backup { juce::File file; juce::String name, why; juce::Time when; };
         std::vector<Backup> backups();                // newest first
         juce::File restore (const Backup&);           // a song of its own again ("Name (restored)"); the file
+        void backUpForCloud (const juce::File&, const juce::String& why);   // a copy before the cloud changes a song
     }
 }

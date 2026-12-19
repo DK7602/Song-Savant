@@ -6,6 +6,7 @@
 #include "Catalog.h"
 #include "PluginProfiles.h"
 #include "PluginTypes.h"
+#include <functional>
 #include <memory>
 
 namespace ss
@@ -32,11 +33,39 @@ namespace ss
         std::pair<int, int> pluginCheckProgress() const      { return { checkDone.load(), checkTotal.load() }; }
         int generation() const                               { return gen.load(); }
         std::shared_ptr<const Catalog> catalog() const       { const juce::ScopedLock sl (lock); return latest; }
+        // what this computer has itself (catalog() is the home computer's list instead when you're away: `finish`)
+        std::shared_ptr<const Catalog> ownCatalog() const    { const juce::ScopedLock sl (lock); return own; }
+
+        // Set by the processor: turns this computer's catalog into the one Song Savant uses (the cloud's home list,
+        // away), and hears each new one (the home computer sends it to the cloud). Both run on the calling thread.
+        std::function<Catalog (const Catalog&)> finish;
+        std::function<void (std::shared_ptr<const Catalog>)> onBuilt;
 
         void setCatalog (Catalog c)                          // tests and screenshots
         {
+            auto mine = std::make_shared<const Catalog> (std::move (c));
+            auto used = finish ? std::make_shared<const Catalog> (finish (*mine)) : mine;
+            {
+                const juce::ScopedLock sl (lock);
+                own = mine;
+                latest = used;
+                ++gen;
+            }
+            if (onBuilt) onBuilt (mine);
+        }
+
+        // The home list changed (or away / home did): the same catalog, finished again (no reading of the libraries)
+        void refinish()
+        {
+            std::shared_ptr<const Catalog> mine;
+            {
+                const juce::ScopedLock sl (lock);
+                mine = own;
+            }
+            if (mine == nullptr) return;
+            auto used = finish ? std::make_shared<const Catalog> (finish (*mine)) : mine;
             const juce::ScopedLock sl (lock);
-            latest = std::make_shared<const Catalog> (std::move (c));
+            latest = used;
             ++gen;
         }
 
@@ -75,7 +104,7 @@ namespace ss
 
         mutable juce::CriticalSection lock;
         SystemLocations loc;
-        std::shared_ptr<const Catalog> latest;
+        std::shared_ptr<const Catalog> latest, own;
         std::atomic<bool> cancelFlag { false };
         std::atomic<int> gen { 0 };
         std::atomic<bool> checking { false };

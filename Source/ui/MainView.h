@@ -11,6 +11,7 @@
 #include "PianoRollPage.h"
 #include "HelpPanel.h"
 #include "WelcomePanel.h"
+#include "CloudPanel.h"
 
 class SongSavantProcessor;
 
@@ -44,6 +45,8 @@ namespace ss::ui
         bool showPianoRoll (const juce::String& role, int section);
         HelpPanel& getHelp()             { return help; }
         WelcomePanel& getWelcome()       { return welcome; }
+        CloudPanel& getCloud()           { return cloudPanel; }
+        void showCloud();                // the cloud button: working away from home
         void showHelp();                 // the manual (the ? button, F1)
         void toggleTheme();              // light / dark (the sun / moon button, or a click on the logo)
         juce::Rectangle<float> getLogoArea() const   { return logoArea; }
@@ -59,7 +62,9 @@ namespace ss::ui
         ThemeButton themeBtn;
         SetupButton setupBtn;
         HelpButton helpBtn;
+        CloudButton cloudBtn;
         KeyboardLight midiLight;
+        void updateCloudButton();
         using juce::Component::keyPressed;
         bool keyPressed (const juce::KeyPress&, juce::Component*) override;
         juce::Component::SafePointer<juce::Component> listeningTo;
@@ -82,6 +87,8 @@ namespace ss::ui
         PianoRollPage pianoRoll;
         HelpPanel help;
         WelcomePanel welcome;
+        CloudPanel cloudPanel;
+        juce::TimedCallback cloudWatch { [this] { updateCloudButton(); } };
         juce::TooltipWindow tooltips { this, 500 };
         juce::Rectangle<float> headerArea, subtitleArea, logoArea;   // logoArea: where the owl and the name are drawn
         int page = song;

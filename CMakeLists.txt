@@ -48,6 +48,11 @@ if(UNIX AND NOT APPLE)
 endif()
 
 # ------------------------------------------------------------------------------------------------
+# The Grabber Audio Cloud's shared piece (a copy: ThirdParty/grabber_cloud/README.md)
+# ------------------------------------------------------------------------------------------------
+juce_add_module(${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/grabber_cloud)
+
+# ------------------------------------------------------------------------------------------------
 # Plug-in + standalone app
 # ------------------------------------------------------------------------------------------------
 set(SS_FORMATS Standalone VST3)
@@ -70,6 +75,7 @@ juce_add_plugin(SongSavant
     NEEDS_MIDI_INPUT             TRUE
     NEEDS_MIDI_OUTPUT            TRUE
     IS_MIDI_EFFECT               FALSE
+    NEEDS_CURL                   TRUE
     EDITOR_WANTS_KEYBOARD_FOCUS  TRUE
     COPY_PLUGIN_AFTER_BUILD      FALSE
     VST3_CATEGORIES              Instrument Tools
@@ -122,6 +128,7 @@ set(SS_CORE_SOURCES
     Source/core/Coach.cpp
     Source/core/HiddenSounds.cpp
     Source/core/Favorites.cpp
+    Source/core/CloudLink.cpp
     Source/core/GrooveGrabberLink.cpp
     Source/core/SketchPlayer.cpp
     Source/core/ScanJob.cpp)
@@ -142,6 +149,7 @@ set(SS_UI_SOURCES
     Source/ui/PianoRollPage.cpp
     Source/ui/HelpPanel.cpp
     Source/ui/WelcomePanel.cpp
+    Source/ui/CloudPanel.cpp
     Source/ui/MainView.cpp
     Source/StandaloneBridge.cpp)
 
@@ -150,6 +158,7 @@ target_include_directories(SSShared INTERFACE Source)
 target_link_libraries(SSShared INTERFACE
     SongSavantBinaryData
     ss_sqlite
+    grabber_cloud
     juce::juce_audio_utils
     juce::juce_gui_extra
     juce::juce_recommended_config_flags
@@ -158,7 +167,6 @@ target_link_libraries(SSShared INTERFACE
 
 set(SS_DEFS
     JUCE_WEB_BROWSER=0
-    JUCE_USE_CURL=0
     JUCE_VST3_CAN_REPLACE_VST2=0
     JUCE_DISPLAY_SPLASH_SCREEN=0
     JUCE_REPORT_APP_USAGE=0
@@ -201,7 +209,7 @@ endif()
 # Headless test runner: builds a fake computer, scans it, checks the results, draws the screen
 # ------------------------------------------------------------------------------------------------
 if(SS_BUILD_TESTS)
-    juce_add_console_app(SSTests PRODUCT_NAME "SSTests")
+    juce_add_console_app(SSTests PRODUCT_NAME "SSTests" NEEDS_CURL TRUE)
     target_sources(SSTests PRIVATE Tests/TestMain.cpp Tests/TestTutorial.cpp Tests/FakeComputer.cpp ${SS_CORE_SOURCES} ${SS_UI_SOURCES})
     target_compile_definitions(SSTests PRIVATE SS_TEST_RUNNER=1 JUCE_MODAL_LOOPS_PERMITTED=1)
     target_link_libraries(SSTests PRIVATE SSShared)
