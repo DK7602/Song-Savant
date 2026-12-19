@@ -20,12 +20,13 @@ Release: Song Savant 1.24.0 (version bump, Manual, ROADMAP, README, CI green, th
         the cloud brings; renamed and removed with the song; `testKoolaidMan`)
 - [x] 7. Tests (`testCloud`): home library -> away palettes, a song saved away opens at home, the drive rule on the
         extra folders, nothing offered for apps that aren't installed, offline then catching up, clashes keep both
-- [ ] 8. Release 1.24.0: Manual "Working away from home", ROADMAP, README, screenshots looked at, CI green
+- [x] 8. Release 1.24.0: Manual "Working away from home", ROADMAP, README, screenshots looked at, CI green
 
 ## Notes for whoever carries on
-- Items 1-7 are done: 597 checks pass (824+ with the screenshots), and the cloud-off, cloud-laptop and cloud-on
-  screenshots were looked at. Item 8 (the release) is what's left: the Manual, ROADMAP and README are written; the
-  version is 1.24.0; then push, watch CI, and give the owner the Windows artifact link.
+- Step 2 is done: Song Savant 1.24.0, 597 checks (841 with the screenshots), CI green on Windows, macOS and Linux
+  (run 50525004401). Next in the plan: the other apps' parts (Groove Grabber, Koolaid Man, Sample Snagger, Key
+  Compass), each in its own session from `docs/CLOUD-PLAN.md`. Koolaid Man's Sync to Song Savant reads the files
+  described there ("For Koolaid Man").
 - The cloud's own tests and the module's source of truth are in Grabber-Audio-Cloud; if the module changes there,
   copy it here again (and the other way round: fix it there first).
 - The live cloud: https://grabber-audio-cloud.dking7602.workers.dev (`defaultServerUrl()`).
