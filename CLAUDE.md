@@ -32,4 +32,5 @@
 - Never commit anything read from the owner's computer (scan reports can contain their file names).
 - **The Grabber Audio Cloud** (working away from home, all five apps): the plan is `docs/CLOUD-PLAN.md`. Step 1 (the
   server and the shared `grabber_cloud` module) lives in its own repository, https://github.com/DK7602/Grabber-Audio-Cloud:
-  read its `PROGRESS.md` and carry on from the first unticked item, committing and pushing after each piece.
+  read its `PROGRESS.md`. Step 2 (Song Savant) is tracked in `docs/CLOUD-PROGRESS.md`: carry on from the first unticked
+  item, committing and pushing after each piece.
