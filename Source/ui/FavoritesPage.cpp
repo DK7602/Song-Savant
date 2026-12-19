@@ -320,6 +320,11 @@ namespace ss::ui
         status = over ? "Saved your changes to \"" + name + "\" (the version before is in BACKUPS)."
                       : "Saved \"" + name + "\". RENAME it to call it something else.";
         proc.cloud->songSaved (file);                     // (the cloud, when it's on)
+        if (koolaid::isHere())
+        {
+            proc.sendToKoolaidMan (file);                 // (its audio and map, for Koolaid Man's SYNC TO SONG SAVANT)
+            status << " Koolaid Man gets it too.";
+        }
         refreshLists();
         for (int i = 0; i < (int) songs.size(); ++i) if (songs[(size_t) i].file == file) songList.selectRow (i);
         return name;
@@ -413,6 +418,7 @@ namespace ss::ui
         }
         if (proc.song.savedAs.equalsIgnoreCase (oldName)) proc.song.savedAs = name;   // the song open now
         proc.cloud->songSaved (renamed);
+        koolaid::rename (mysongs::songId (renamed), name);
         status = "Renamed \"" + oldName + "\" to \"" + name + "\".";
         refreshLists();
         for (int i = 0; i < (int) songs.size(); ++i) if (songs[(size_t) i].file == renamed) songList.selectRow (i);
@@ -428,6 +434,7 @@ namespace ss::ui
         const auto id = mysongs::songId (s->file);
         if (! mysongs::remove (s->file)) return false;
         proc.cloud->songDeleted (id);
+        koolaid::remove (id);
         // (the song you have now stays as it is: it just isn't saved anywhere any more)
         if (proc.song.savedAs.equalsIgnoreCase (name)) proc.song.savedAs.clear();
         status = "Deleted \"" + name + "\". A copy is in BACKUPS.";
@@ -452,6 +459,7 @@ namespace ss::ui
             if (safe == nullptr || r <= 0 || r > (int) all.size()) return;
             const auto f = mysongs::restore (all[(size_t) r - 1]);
             safe->proc.cloud->songSaved (f);
+            safe->proc.sendToKoolaidMan (f);
             safe->status = f.existsAsFile() ? "Brought back \"" + all[(size_t) r - 1].name + "\" (as its own song)." : "Couldn't bring it back.";
             safe->refreshLists();
             for (int i = 0; i < (int) safe->songs.size(); ++i) if (safe->songs[(size_t) i].file == f) safe->songList.selectRow (i);

@@ -11,6 +11,7 @@
 #include "core/SketchPlayer.h"
 #include "core/PatternEdit.h"
 #include "core/CloudLink.h"
+#include "core/ForKoolaidMan.h"
 
 class SongSavantProcessor : public juce::AudioProcessor,
                             private ss::cloud::Link::Listener
@@ -33,6 +34,10 @@ public:
     // the catalog of every sound you own (built in the background when the window first opens)
     ss::CatalogJob catalog;
     void startCatalog();
+
+    // Koolaid Man (only when it's on this computer): a saved song's audio and map in For Koolaid Man, in the background
+    juce::SharedResourcePointer<ss::koolaid::Sender> koolaid;
+    void sendToKoolaidMan (const juce::File& songFile)     { koolaid->send (songFile, catalog.catalog()); }
     int page = 0;                                          // the page that was showing (0 Song, 1 Library, 2 Setup Check, 3 Drum Maps)
 
     // mapping a drum kit (the Drum Maps page)
@@ -122,6 +127,8 @@ public:
 
 private:
     void homeLibraryChanged() override              { catalog.refinish(); }
+    void songArrived (const juce::File& f) override  { sendToKoolaidMan (f); }
+    void songRemoved (const juce::String& id) override { ss::koolaid::remove (id); }
     void applySolo();
     SketchMode sketchMode = SketchMode::loop;
     std::shared_ptr<const ss::SketchSong> loopSketch, songSketch, sectionSketch;

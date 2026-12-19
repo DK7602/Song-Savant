@@ -46,7 +46,8 @@ Every page sits under one header. Hover over almost anything to see a tip.
 | ? | This manual (also the F1 key) |
 | Sun / moon | Light or dark look, the same as clicking the logo. Song Savant remembers your choice. |
 | Clipboard with a tick | The setup check: what Song Savant found on this computer |
-| MIDI (a little keyboard, left of ?) | Lights up when your MIDI keyboard plays. In the app, click it to pick your keyboard (see **Playing and recording with a MIDI keyboard**) |
+| Cloud (left of ?) | Working away from home: your songs on your laptop too (see **Working away from home**). Filled in when it's on; a red dot means something needs you |
+| MIDI (a little keyboard, left of the cloud) | Lights up when your MIDI keyboard plays. In the app, click it to pick your keyboard (see **Playing and recording with a MIDI keyboard**) |
 | SONG | Describe your song and get your palettes and starter parts |
 | ARRANGE | Your song's sections, and which parts play in each |
 | MASTERCLASS | Lessons on any genre or style, and COACH MY SONG |
@@ -488,6 +489,41 @@ The sounds you hearted, on a card (SONG) or in the LIBRARY, sorted by kind. Clic
 
 Your favorites never change what Song Savant suggests: they wait here until you choose them.
 
+## Working away from home
+
+Take your songs on the road. The cloud keeps your saved songs on both computers, and while you're away from your sounds, Song Savant still suggests the sounds you have at home, so what you make on the trip plays with your real sounds when you're back. It's your own cloud (the Grabber Audio Cloud, on your Cloudflare account): nobody else's server sees your songs. Nothing about it happens until you turn it on.
+
+**Setting it up (once)**
+
+1. On your **home computer** (the one with your sounds), click the **cloud** in the header, then **THIS IS MY HOME COMPUTER: TURN IT ON**. It puts the list of your sounds in the cloud (names only, never the sounds themselves) and gives you a code.
+2. Click **SHOW MY CODE** and write the code down. Keep it to yourself: it works like a password.
+3. On your **laptop**, click the cloud, then **THIS IS MY LAPTOP: I HAVE A CODE**, type the code and click **JOIN**.
+
+That's it. Your other Grabber Audio apps use the same code on that computer, so you only type it once.
+
+**Every day**
+
+- **SAVE SONG** on either computer and the song is on the other one too, in FAVS, the next time it's online. Renames and deletes go across as well.
+- **On the laptop**, palettes come from your home computer's list of sounds. A card for a sound the laptop doesn't have says **(at home)**, and the LIBRARY marks it **AT HOME**: you can't hear it here, but it's what the song will use at home. Sounds the laptop has too play as usual.
+- **No internet?** Everything keeps working. Songs wait on the computer and go up when it's back online. **SYNC NOW** (in the cloud panel) checks straight away.
+- **A song changed on both computers** before they caught up: the cloud panel (and the red dot on the cloud) asks which one you want. **KEEP THIS COMPUTER'S**, **KEEP THE OTHER ONE**, or **KEEP BOTH** (yours becomes "Song name (this computer's name)"). Nothing is lost: the one you don't keep goes to BACKUPS.
+- Before the cloud brings a newer copy of a song, the old one goes to BACKUPS, the same as when you save over it.
+
+**Other buttons in the cloud panel**
+
+- **MAKE THIS MY LAPTOP / MAKE THIS MY HOME COMPUTER** swaps what this computer is (for when you move your sounds to another computer).
+- **TURN OFF HERE** (click twice) stops the cloud on this computer. Your songs stay in FAVS.
+
+**Your sounds on a portable drive**
+
+If your samples are on a portable drive (an SD card or a USB drive), Song Savant remembers your folders by the drive, not by its letter. Plug it into the laptop as E: when it was D: at home, and your folders are still found. A folder on a drive that isn't plugged in is kept for when it is, not forgotten.
+
+## Working with Koolaid Man
+
+When Koolaid Man is on the same computer, every **SAVE SONG** also gets the song ready for Koolaid Man's **Sync to Song Savant**: the whole song as Song Savant plays it (song.wav), the drums alone (drums.wav), and a map of the song (its tempo, its sections and how big each one is, and every kick, snare, hat and 808 hit). They go in Documents\Song Savant\For Koolaid Man, one folder per song. After saving, the line at the top of FAVS says "Koolaid Man gets it too." (the files take a few seconds, in the background).
+
+Koolaid Man then knows where your sections change and puts a transition at each one. A song that arrives through the cloud is made ready the same way. Renaming or deleting a song in FAVS renames or removes its Koolaid Man copy too. Without Koolaid Man on the computer, Song Savant doesn't make these files.
+
 ## MASTERCLASS: learn a style
 
 The MASTERCLASS page teaches how a genre or style is put together. It follows the genre and style of your song on the SONG page, so the lesson is about the song you're writing.
@@ -638,6 +674,8 @@ In Cubase (or any VST3 DAW), add Song Savant on an instrument track: it's in the
 | Settings and what your plug-ins are | AppData\Roaming\Song Savant |
 | Groove Grabber kits it reads | Documents\Groove Grabber\Kits |
 | Key Compass songs it reads | AppData\Roaming\KeyCompass\Songs |
+| Songs ready for Koolaid Man | Documents\Song Savant\For Koolaid Man (only when Koolaid Man is on this computer) |
+| The cloud's settings and what's waiting to go up | AppData\Roaming\Grabber Audio\Cloud (shared by every Grabber Audio app) |
 
 ## Tips and troubleshooting
 
@@ -656,6 +694,8 @@ In Cubase (or any VST3 DAW), add Song Savant on an instrument track: it's in the
 | Dragging MIDI into Cubase made a silent track | Drop it on the lane of a track that has the instrument, or set the new MIDI track's output to that instrument. |
 | The markers didn't appear in Cubase | Cubase puts them on a Marker track; add one if your project has none (Project > Add Track > Marker). |
 | The Library is empty | Wait for "Reading your libraries..." to finish, then click REFRESH LIBRARY. Run the setup check to see what was found. |
+| A song saved on the other computer isn't here | Both computers need to be online once after saving. Click the cloud: the panel says when it last synced; SYNC NOW checks straight away. |
+| The laptop's cards say "(at home)" | That sound is on your home computer, not this one: it's what the song uses at home. Pick another sound if you want to hear it on the trip. |
 | Windows says "Windows protected your PC" | Click More info, then Run anyway. The installer isn't signed yet. |
 
 ## Quick reference card
@@ -669,6 +709,8 @@ In Cubase (or any VST3 DAW), add Song Savant on an instrument track: it's in the
 | A favorite sound, for any song | The heart on a card (SONG) or a sound (LIBRARY) |
 | Save the whole song | SAVE SONG (SONG page), or Ctrl+S on any page |
 | Open a saved song | FAVS: pick it, OPEN |
+| Your songs on your laptop too | The cloud in the header: TURN IT ON at home, then I HAVE A CODE on the laptop |
+| A song changed on both computers | The cloud (red dot): KEEP THIS COMPUTER'S, KEEP THE OTHER ONE or KEEP BOTH |
 | Put a favorite sound on a card | FAVS: pick it, USE IT |
 | New takes, keeping locked parts | NEW PALETTES |
 | Load a sound | Click the card, COPY NAME, paste where HOW TO LOAD IT says |

@@ -110,6 +110,7 @@ namespace ss::ui
     void CloudPanel::show()
     {
         message.clear();
+        typingCode = false;
         offArmed = false;
         setVisible (true);
         toFront (true);
@@ -197,7 +198,19 @@ namespace ss::ui
         if (err.startsWith ("The cloud refused")) return err;
         if (err == "cloud-full") return "Your cloud is full (8 GB). Nothing new goes up until there's room.";
         if (waiting > 0) return juce::String (waiting) + (waiting == 1 ? " change" : " changes") + " going up...";
+        if (link.lastSynced() <= 0) return "Syncing for the first time...";
         return "Up to date (synced " + ago (link.lastSynced()) + ")";
+    }
+
+    juce::String CloudPanel::offText() const
+    {
+        if (typingCode)
+            return "Type the code your home computer shows (CLOUD > SHOW MY CODE). This laptop then gets your songs, and Song Savant "
+                   "suggests sounds from your home computer's list, so the song you make here uses your real sounds at home.";
+        return "Keep your songs in your own cloud (on your Cloudflare account), so you can work on them on your laptop and carry on "
+               "at home.\n\nStart on your home computer, the one with your sounds: it sends the list of sounds you have (names only, "
+               "never the sounds) and shows a code. Type that code on your laptop. Then SAVE SONG on either computer and the song is "
+               "on the other one too. No internet? It keeps working and catches up later.";
     }
 
     juce::StringArray CloudPanel::infoLines() const
@@ -245,7 +258,7 @@ namespace ss::ui
         homeBtn.setEnabled (! busy);
         for (auto* b : { &codeBtn, &syncBtn, &roleBtn, &offBtn }) b->setVisible (on);
         codeBtn.setButtonText (codeShown ? "HIDE MY CODE" : "SHOW MY CODE");
-        roleBtn.setButtonText (ss::cloud::Link::isHome() ? "THIS IS MY LAPTOP" : "THIS IS MY HOME COMPUTER");
+        roleBtn.setButtonText (ss::cloud::Link::isHome() ? "MAKE THIS MY LAPTOP" : "MAKE THIS MY HOME COMPUTER");
         offBtn.setButtonText (offArmed ? "YES, TURN IT OFF" : "TURN OFF HERE");
         for (auto* b : { &keepMineBtn, &keepTheirsBtn, &keepBothBtn }) b->setVisible (on && ! clashList.empty());
         resized();
@@ -296,8 +309,8 @@ namespace ss::ui
         }
         else
         {
-            textArea = r.removeFromTop (r.getHeight() - 130.0f);
-            auto buttons = r.removeFromBottom (110.0f);
+            textArea = r.removeFromTop (paragraphHeight (offText(), r.getWidth(), sans (15.5f)) + 54.0f);   // (+ a line for the message)
+            auto buttons = r.removeFromTop (110.0f);
             if (typingCode)
             {
                 auto row = buttons.removeFromTop (50.0f);
@@ -333,16 +346,7 @@ namespace ss::ui
         auto t = textArea;
         if (! ss::cloud::Link::isOn())
         {
-            juce::String text;
-            if (typingCode)
-                text = "Type the code your home computer shows (CLOUD > SHOW MY CODE). This laptop then gets your songs, and Song Savant "
-                       "suggests sounds from your home computer's list, so the song you make here uses your real sounds at home.";
-            else
-                text = "Keep your songs in your own cloud (on your Cloudflare account), so you can work on them on your laptop and carry on "
-                       "at home.\n\nStart on your home computer, the one with your sounds: it sends the list of sounds you have (names only, "
-                       "never the sounds) and shows a code. Type that code on your laptop. Then SAVE SONG on either computer and the song is "
-                       "on the other one too. No internet? It keeps working and catches up later.";
-            const float used = drawParagraph (g, text, t, sans (15.5f), p.muted);
+            const float used = drawParagraph (g, offText(), t, sans (15.5f), p.muted);
             t.removeFromTop (used + 16.0f);
         }
         else

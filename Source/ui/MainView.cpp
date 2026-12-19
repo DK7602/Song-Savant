@@ -124,6 +124,7 @@ namespace ss::ui
     void MainView::showCloud()
     {
         cloudBtn.setToggleState (true, juce::dontSendNotification);
+        updateCloudButton();
         cloudPanel.setBounds (getLocalBounds());
         cloudPanel.show();
     }
@@ -325,7 +326,8 @@ namespace ss::ui
         const int pad = narrow ? 26 : 40;
         auto tabWidth = [&font, pad] (PillButton& b) { return (int) juce::GlyphArrangement::getStringWidth (font, b.getButtonText()) + pad; };
         const int gapW = narrow ? 6 : 8;
-        int total = 40 + 8 + 40 + 8 + 40 + 8 + 40 + 12;
+        const int iconGap = narrow ? 4 : 8;
+        int total = 40 + iconGap + 40 + iconGap + 40 + iconGap + 40 + 12;
         for (auto* t : { &songTab, &arrangeTab, &masterclassTab, &favoritesTab, &libraryTab }) total += tabWidth (*t) + gapW;
         auto tabs = header.removeFromRight (total).withSizeKeepingCentre (total, 40).translated (0, -8);
         for (auto* t : { &libraryTab, &favoritesTab, &masterclassTab, &arrangeTab, &songTab })
@@ -335,13 +337,13 @@ namespace ss::ui
         }
         tabs.removeFromRight (4);
         setupBtn.setBounds (tabs.removeFromRight (40));
-        tabs.removeFromRight (8);
+        tabs.removeFromRight (iconGap);
         themeBtn.setBounds (tabs.removeFromRight (40));
-        tabs.removeFromRight (8);
+        tabs.removeFromRight (iconGap);
         helpBtn.setBounds (tabs.removeFromRight (40));
-        tabs.removeFromRight (8);
+        tabs.removeFromRight (iconGap);
         cloudBtn.setBounds (tabs.removeFromRight (40));
-        midiLight.setBounds (cloudBtn.getX() - 72, cloudBtn.getY() + 9, 62, 22);
+        midiLight.setBounds (cloudBtn.getX() - (narrow ? 66 : 72), cloudBtn.getY() + 9, 62, 22);
         headerArea = header.withTrimmedRight (16).toFloat();
         subtitleArea = juce::Rectangle<float> ((float) libraryTab.getRight() - 300.0f, (float) libraryTab.getBottom() + 4.0f, 300.0f, 18.0f);
         songPage.setBounds (r);

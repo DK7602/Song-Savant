@@ -101,6 +101,8 @@ namespace ss::cloud
             virtual ~Listener() = default;
             virtual void cloudChanged() {}
             virtual void homeLibraryChanged() {}
+            virtual void songArrived (const juce::File&) {}     // the cloud wrote a song into My Songs (new or newer)
+            virtual void songRemoved (const juce::String&) {}   // the cloud took one away (deleted on the other computer): its id
         };
         void addListener (Listener* l)            { listeners.add (l); }
         void removeListener (Listener* l)         { listeners.remove (l); }
@@ -121,7 +123,8 @@ namespace ss::cloud
         void fetchLibrary();                      // (the sync thread) a newer home list: download it
         void changedOnSyncThread();
         void uploadSong (const juce::String& id, const juce::File&, SongStates&);
-        juce::File writeSong (const ga::Item&, const juce::File& over);
+        juce::File writeSong (const ga::Item&, const juce::File& over);     // (tells the listeners)
+        juce::File writeSongFile (const ga::Item&, const juce::File& over);
         JUCE_DECLARE_WEAK_REFERENCEABLE (Link)
         JUCE_DECLARE_NON_COPYABLE (Link)
     };

@@ -688,6 +688,24 @@ Built in steps, each one a build the owner can try:
     for a chord with stray notes still uses only the plain kinds (a C with a stray F is C, not Cadd11).
   - START OVER at the bottom of the menu: "Clear the chords I picked" (what "All of Song Savant's chords" was) and
     "Clear them and this part's notes" (`clearChordsAndNotes`, UNDO brings the notes back).
+- **Working away from home: the Grabber Audio Cloud, step 2** *(1.24.0; the owner: "build a complete song on vacation
+  and drag n drop my parts when I get home"; the plan: `docs/CLOUD-PLAN.md`, the checklist: `docs/CLOUD-PROGRESS.md`)*:
+  - The shared module (`grabber_cloud`, from the Grabber-Audio-Cloud repository; a copy in `ThirdParty/grabber_cloud`,
+    changed there first). The server is the owner's own Cloudflare Worker; nothing happens until it's turned on.
+  - `ss::cloud::Link` (`Source/core/CloudLink.*`, one per program): the home computer puts its sound list up
+    (`ss.library`, names only, after every library read); the laptop's catalog is the home list (`awayCatalog`), its
+    own sounds marked as there and the rest `atHome` ("(at home)" on cards, AT HOME in LIBRARY). Saved songs are
+    `ss.song` items with a song id kept in the file ("songId"): SAVE, rename and delete go across; a newer copy, a
+    rename and a delete from the other computer always back up first; a song changed on both is a clash the CLOUD
+    panel asks about (KEEP THIS COMPUTER'S / KEEP THE OTHER ONE / KEEP BOTH, the one not kept goes to BACKUPS).
+  - The CLOUD panel (`Source/ui/CloudPanel.*`, the cloud button left of ?; a red dot when a clash waits): TURN IT ON
+    (home) or I HAVE A CODE (laptop), SHOW MY CODE, SYNC NOW, MAKE THIS MY LAPTOP / HOME COMPUTER, TURN OFF HERE.
+  - Added folders are saved by their drive (`ga::toPortable`), so the SanDisk is found as E: or D:; one that isn't
+    plugged in is kept (`extraFoldersNotHere`).
+  - Only what you have: `ga::markInstalled` when Song Savant starts; **For Koolaid Man** (`Source/core/ForKoolaidMan.*`)
+    only when Koolaid Man is installed: every SAVE SONG (and a song the cloud brings) writes For Koolaid Man/<song id>/
+    song.wav and drums.wav (the sketch player, from bar 1, 24-bit) and map.json (tempo, key, sections with start bar,
+    bars and energy 1-5, every kick / snare / hat / 808 hit by bar and beat), in the background (`koolaid::Sender`).
 - **The parts' names stay put** *(1.22.1; the owner: "freeze this part column so I can still see as I scroll")*: the
   map's names, M / S and + ADD PART are drawn over the scrolled map at the view's left (`ArrangementGrid::stickX`,
   `paintOverChildren` -> `drawLabels`, an opaque column with a soft edge); their hit areas follow it, and boxes
@@ -817,7 +835,8 @@ Built in steps, each one a build the owner can try:
 - Learns your taste (thumbs up and down, favourites, go-to sounds).
 
 ### Phase 4: Later
-- **Working away from home: the Grabber Audio Cloud** *(planned December 2026, not built; the owner: "build a complete
+- **Working away from home: the Grabber Audio Cloud** *(planned December 2026; step 1, the server, and step 2, Song Savant,
+  built in 1.24.0 (above); the other apps follow in their own sessions; the owner: "build a complete
   song on vacation and drag n drop my parts when I get home", with the home PC as "home base")*. One cloud on the
   owner's Cloudflare for Song Savant, Groove Grabber, Sample Snagger, Key Compass and Koolaid Man, one sync code; the
   laptop suggests sounds from the home PC's list; sync options only for apps installed on that computer; sounds found

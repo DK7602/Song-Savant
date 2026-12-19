@@ -32,6 +32,8 @@
 #include "core/Coach.h"
 #include "core/HiddenSounds.h"
 #include "core/Favorites.h"
+#include "core/CloudLink.h"
+#include "core/ForKoolaidMan.h"
 #include <map>
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <algorithm>
@@ -1239,6 +1241,507 @@ namespace
             }
             check (ss::retiredArturiaPresets().contains ("Smoker"), "Analog Lab's Smoker (gone from Analog Lab V) is left out");
         }
+    }
+
+
+    //==============================================================================
+    // The Grabber Audio Cloud (working away from home): the home list, the laptop's suggestions, songs both ways
+    namespace cloudtest
+    {
+        juce::String moduleAccount (const juce::String& code)
+        {
+            return ga::Connection::hashOf (juce::MemoryBlock (code.toRawUTF8(), code.getNumBytesAsUTF8())).substring (0, 16);
+        }
+
+        // As if these came down from the cloud: written straight into Song Savant's copy (Cloud/ss/sync.json)
+        void editCopy (const std::function<void (juce::Array<juce::var>& items, juce::Array<juce::var>& clashes)>& fn)
+        {
+            const auto file = ga::sharedFolder().getChildFile ("Cloud/ss/sync.json");
+            auto v = juce::JSON::parse (file);
+            if (! v.isObject()) v = juce::var (new juce::DynamicObject());
+            auto* o = v.getDynamicObject();
+            o->setProperty ("account", moduleAccount (ga::loadSettings().code));
+            juce::Array<juce::var> items, clashes;
+            if (auto* a = o->getProperty ("items").getArray()) items = *a;
+            if (auto* a = o->getProperty ("clashes").getArray()) clashes = *a;
+            fn (items, clashes);
+            o->setProperty ("items", items);
+            o->setProperty ("clashes", clashes);
+            if (! o->getProperty ("outbox").isArray()) o->setProperty ("outbox", juce::Array<juce::var>());
+            file.getParentDirectory().createDirectory();
+            file.replaceWithText (juce::JSON::toString (v, true));
+        }
+
+        void putItem (juce::Array<juce::var>& items, const ga::Item& item)
+        {
+            for (int i = items.size(); --i >= 0;)
+                if (items[i].getProperty ("kind", {}) == item.kind && items[i].getProperty ("id", {}) == item.id) items.remove (i);
+            items.add (item.toVar());
+        }
+
+        ga::Item songItem (const juce::String& id, const juce::String& name, int rev, const juce::String& text, bool deleted = false)
+        {
+            ga::Item i;
+            i.kind = "ss.song";
+            i.id = id;
+            i.name = name;
+            i.rev = rev;
+            i.device = "the-laptop";
+            i.modified = juce::Time::currentTimeMillis();
+            i.data = text;
+            i.deleted = deleted;
+            return i;
+        }
+
+        // a saved song's text with another name, id and tempo (what the other computer would send)
+        juce::String songText (const juce::String& base, const juce::String& name, const juce::String& id, int bpm)
+        {
+            auto x = juce::XmlDocument::parse (base);
+            x->setAttribute ("name", name);
+            x->setAttribute ("songId", id);
+            x->setAttribute ("bpm", bpm);
+            return x->toString();
+        }
+
+        int backupsWhy (const juce::String& why)
+        {
+            int n = 0;
+            for (auto& b : ss::mysongs::backups()) if (b.why == why) ++n;
+            return n;
+        }
+    }
+
+    void testCloud (const sstest::FakeComputer& fc)
+    {
+        section ("The Grabber Audio Cloud: working away from home");
+        namespace cl = ss::cloud;
+        namespace ms = ss::mysongs;
+        using cloudtest::songItem;
+        using cloudtest::songText;
+        std::atomic<bool> cancel { false };
+        const auto cat = ss::buildCatalog (fc.loc, cancel);
+
+        // nothing happens until it's turned on; nothing is offered for an app that isn't on this computer
+        check (! cl::Link::isOn() && ! cl::Link::isAway(), "the cloud starts off");
+        check (! ga::isInstalled (ga::apps::koolaidMan) && ! ga::isInstalled (ga::apps::grooveGrabber),
+               "apps that aren't on this computer aren't installed (so nothing offers them)");
+
+        // ---- the home list: every sound you own and haven't hidden, packed small
+        int owned = 0;
+        for (auto& snd : cat.sounds) if (snd.owned) ++owned;
+        const ss::Sound* hideMe = nullptr;
+        for (auto& snd : cat.sounds) if (snd.owned && hideMe == nullptr) hideMe = &snd;
+        ss::hidden::hide (*hideMe);
+        const auto bytes = cl::packLibrary (cat, "Home PC");
+        ss::hidden::show (*hideMe);
+        const auto home = cl::unpackLibrary (bytes);
+        bool same = home.has_value() && (int) home->sounds.size() == owned - 1;
+        bool hiddenGone = true;
+        if (home)
+            for (auto& snd : home->sounds)
+            {
+                if (ss::soundKey (snd) == ss::soundKey (*hideMe)) hiddenGone = false;
+                for (auto& orig : cat.sounds)
+                    if (ss::soundKey (orig) == ss::soundKey (snd) && orig.kind == snd.kind)   // (a plug-in is there once per kind)
+                        same = same && orig.detail == snd.detail && orig.styles == snd.styles && orig.character == snd.character
+                                    && orig.yours == snd.yours && snd.searchText == orig.searchText;
+            }
+        check (same && home->computer == "Home PC", "the home list: every sound you own, with its kind, styles and character ("
+                                                      + juce::String (home ? (int) home->sounds.size() : -1) + " of " + juce::String (owned) + ")");
+        check (hiddenGone, "a sound you hid (NOT IN MY LIBRARY) isn't in the home list");
+        check (bytes.getSize() < 64 * 1024, "the list is small (" + juce::String ((int) bytes.getSize()) + " bytes)");
+
+        // ---- the laptop: suggests from the home list; what it doesn't have itself is "at home"
+        ss::Catalog laptop;
+        for (size_t i = 0; i < cat.sounds.size(); i += 2) laptop.sounds.push_back (cat.sounds[i]);
+        cl::HomeLibrary h = *home;
+        ss::Sound far;
+        far.name = "Far Away Pad"; far.instrument = "HALion Sonic"; far.library = "Home Only"; far.kind = ss::Kind::pad;
+        far.source = "MediaBay"; far.styles = { "Pop" };
+        ss::prepareForSearch (far);
+        h.sounds.push_back (far);
+        const auto away = cl::awayCatalog (laptop, h);
+        std::set<juce::String> onLaptop;
+        for (auto& snd : laptop.sounds) onLaptop.insert (ss::soundKey (snd));
+        bool flags = (int) away.sounds.size() == (int) h.sounds.size();
+        int atHome = 0;
+        for (auto& snd : away.sounds)
+        {
+            flags = flags && snd.atHome == (onLaptop.count (ss::soundKey (snd)) == 0);
+            if (snd.atHome) ++atHome;
+        }
+        check (flags && atHome > 0 && atHome < (int) away.sounds.size(), "away: the home computer's sounds, the ones only at home marked ("
+                                                                             + juce::String (atHome) + " of " + juce::String ((int) away.sounds.size()) + ")");
+        check (! away.sources.empty() && away.sources[0].name.contains ("Home PC"), "away: the LIBRARY says the list is your home computer's");
+        {
+            ss::SongSession s;
+            s.form.description = "warm worship pad 72 bpm";
+            s.find (away);
+            check (s.currentPalette() != nullptr && ! s.currentPalette()->slots.empty(), "away: palettes are made from the home list");
+        }
+
+        // ---- the songs plan (both computers' changes, nothing lost)
+        {
+            using SP = cl::SongStates;
+            std::vector<ga::Item> cloudSongs { songItem ("a", "A", 2, "A2"), songItem ("b", "B", 1, "B1"), songItem ("c", "C", 3, "C3"),
+                                               songItem ("d", "D", 1, "D1"), songItem ("e", "E", 4, "E4"), songItem ("x", "X", 1, "X1") };
+            std::map<juce::String, juce::String> here { { "a", "A1" }, { "b", "B2" }, { "c", "C2" }, { "e", "E4" }, { "f", "F1" },
+                                                       { "g", "G1" }, { "h", "H2" }, { "x", "Xmine" } };
+            SP st { { "a", { 1, cl::hashOf ("A1") } }, { "b", { 1, cl::hashOf ("B1") } }, { "c", { 2, cl::hashOf ("C1") } },
+                    { "e", { 4, cl::hashOf ("E4") } }, { "g", { 1, cl::hashOf ("G1") } }, { "h", { 1, cl::hashOf ("H1") } } };
+            const auto plan = cl::planSongs (cloudSongs, here, st, { "x" });
+            auto downloads = [&plan] (const juce::String& id) { for (auto& i : plan.download) if (i.id == id) return true; return false; };
+            check (downloads ("a"), "changed on the other computer only: it comes down");
+            check (plan.upload.contains ("b"), "changed here only: it goes up");
+            check (plan.keepBoth.contains ("c"), "changed on both: both are kept");
+            check (downloads ("d"), "new on the other computer: it comes down");
+            check (! downloads ("e") && ! plan.upload.contains ("e"), "the same on both: nothing to do");
+            check (plan.upload.contains ("f"), "new here: it goes up");
+            check (plan.removeHere.contains ("g"), "deleted on the other computer, not changed here: it goes here too");
+            check (plan.upload.contains ("h") && ! plan.removeHere.contains ("h"), "deleted there but changed here: yours is kept (and goes up)");
+            check (! downloads ("x") && ! plan.upload.contains ("x"), "a song waiting for you to choose is left alone");
+        }
+
+        // ---- turned on (offline here: nothing reaches a real cloud)
+        auto settings = ga::loadSettings();
+        settings.code = ga::newSyncCode();
+        settings.serverUrl = "http://127.0.0.1:9";
+        settings.role = ga::Role::home;
+        settings.deviceName = "Home PC";
+        ga::saveSettings (settings);
+        check (cl::Link::isOn() && cl::Link::isHome(), "on, as the home computer");
+        {
+            cl::Link link;
+            ss::SongSession song;
+            song.form.description = "dark moody trap, 142 BPM in A minor";
+            song.find (cat);
+            const auto f = ms::save (song, "Cloud Test");
+            link.songSaved (f);
+            const auto id = ms::songId (f);
+            auto item = link.sync.item ("ss.song", id);
+            check (id.isNotEmpty() && item && item->data == f.loadFileAsString() && item->name == "Cloud Test",
+                   "SAVE SONG puts the song in the cloud (kept here until it's online)");
+            const auto renamed = ms::rename (f, "Cloud Test Renamed");
+            link.songSaved (renamed);
+            item = link.sync.item ("ss.song", id);
+            check (ms::songId (renamed) == id && item && item->name == "Cloud Test Renamed", "a rename keeps the song's id (the same song in the cloud)");
+            const auto again = ms::save (song, "Cloud Test Renamed");
+            check (ms::songId (again) == id, "saving over a song keeps its id");
+            const auto base = again.loadFileAsString();
+
+            // the home list goes up after the library is read (the home computer only)
+            link.publishLibrary (std::make_shared<const ss::Catalog> (cat));
+            const auto lib = link.sync.item ("ss.library", "home");
+            check (lib && (int) juce::JSON::parse (lib->data).getProperty ("count", 0) == (int) cat.sounds.size(), "the home computer puts its list in the cloud");
+
+            // a song made on the laptop comes down into My Songs
+            cloudtest::editCopy ([&] (auto& items, auto&) { cloudtest::putItem (items, songItem ("lap-1", "Beach Song", 1, songText (base, "Beach Song", "lap-1", 100))); });
+            link.keepInStep();
+            auto beach = ms::find ("Beach Song");
+            check (beach.has_value() && ms::songId (beach->file) == "lap-1" && beach->bpm == 100, "a song made on the laptop is in My Songs at home");
+
+            // changed there: the new copy comes down, the old one goes to BACKUPS
+            const int before = cloudtest::backupsWhy ("before the cloud brought a newer copy");
+            cloudtest::editCopy ([&] (auto& items, auto&) { cloudtest::putItem (items, songItem ("lap-1", "Beach Song", 2, songText (base, "Beach Song", "lap-1", 104))); });
+            link.keepInStep();
+            beach = ms::find ("Beach Song");
+            check (beach.has_value() && beach->bpm == 104 && cloudtest::backupsWhy ("before the cloud brought a newer copy") == before + 1,
+                   "changed on the laptop: the new copy comes down (the old one is in BACKUPS)");
+
+            // renamed there: the file follows
+            cloudtest::editCopy ([&] (auto& items, auto&) { cloudtest::putItem (items, songItem ("lap-1", "Beach Song 2026", 3, songText (base, "Beach Song 2026", "lap-1", 104))); });
+            link.keepInStep();
+            check (ms::find ("Beach Song 2026").has_value() && ! ms::find ("Beach Song").has_value(), "renamed on the laptop: renamed here");
+
+            // a song by the same name made on both computers: both kept ("Name 2")
+            cloudtest::editCopy ([&] (auto& items, auto&) { cloudtest::putItem (items, songItem ("lap-2", "Cloud Test Renamed", 1, songText (base, "Cloud Test Renamed", "lap-2", 90))); });
+            link.keepInStep();
+            check (ms::find ("Cloud Test Renamed 2").has_value() && ms::songId (ms::find ("Cloud Test Renamed")->file) == id,
+                   "two different songs with the same name: both kept (the newcomer is \"Cloud Test Renamed 2\")");
+
+            // deleted there: gone here too (a copy in BACKUPS)
+            cloudtest::editCopy ([&] (auto& items, auto&) { cloudtest::putItem (items, songItem ("lap-1", "Beach Song 2026", 4, songText (base, "Beach Song 2026", "lap-1", 104), true)); });
+            link.keepInStep();
+            check (! ms::find ("Beach Song 2026").has_value() && ms::backups().front().name == "Beach Song 2026", "deleted on the laptop: deleted here, with a copy in BACKUPS");
+
+            // changed on both before either synced: yours stays as "Name (Home PC)", the laptop's takes its place
+            cloudtest::editCopy ([&] (auto& items, auto&) { cloudtest::putItem (items, songItem ("lap-3", "Road Trip", 1, songText (base, "Road Trip", "lap-3", 80))); });
+            link.keepInStep();
+            const auto road = ms::find ("Road Trip");
+            if (road) road->file.replaceWithText (songText (base, "Road Trip", "lap-3", 81));   // (changed here, the cloud not told)
+            cloudtest::editCopy ([&] (auto& items, auto&) { cloudtest::putItem (items, songItem ("lap-3", "Road Trip", 2, songText (base, "Road Trip", "lap-3", 82))); });
+            link.keepInStep();
+            const auto mineCopy = ms::find ("Road Trip (Home PC)");
+            check (road.has_value() && mineCopy.has_value() && mineCopy->bpm == 81 && ms::find ("Road Trip")->bpm == 82
+                     && ms::songId (mineCopy->file) != "lap-3",
+                   "changed on both computers: yours is kept as \"Road Trip (Home PC)\", the laptop's as \"Road Trip\"");
+
+            // a clash (saved on both, the cloud said so): you choose; nothing is lost
+            auto clash = [&] (const juce::String& cid, const juce::String& name, int mine, int theirs)
+            {
+                cloudtest::editCopy ([&] (auto& items, auto& clashes)
+                {
+                    auto t = songItem (cid, name, 2, songText (base, name, cid, theirs));
+                    cloudtest::putItem (items, t);
+                    juce::DynamicObject::Ptr c = new juce::DynamicObject();
+                    auto m = songItem (cid, name, 1, songText (base, name, cid, mine));
+                    m.device = ga::loadSettings().deviceId;
+                    c->setProperty ("mine", m.toVar());
+                    c->setProperty ("files", juce::Array<juce::var>());
+                    c->setProperty ("theirs", t.toVar());
+                    clashes.add (juce::var (c.get()));
+                });
+                ms::folder().getChildFile (name + ".songsavant").replaceWithText (songText (base, name, cid, mine));
+            };
+            clash ("lap-4", "Clash One", 70, 75);
+            link.keepInStep();
+            auto list = link.clashes();
+            check (list.size() == 1 && list[0].name == "Clash One" && ms::find ("Clash One")->bpm == 70,
+                   "saved on both computers at once: it waits for you (your copy untouched)");
+            link.keep ("lap-4", cl::Link::Keep::theirs);
+            check (link.clashes().empty() && ms::find ("Clash One")->bpm == 75, "KEEP THE OTHER ONE: the laptop's copy (yours is in BACKUPS)");
+            clash ("lap-5", "Clash Two", 60, 65);
+            link.keep ("lap-5", cl::Link::Keep::both);
+            check (ms::find ("Clash Two")->bpm == 65 && ms::find ("Clash Two (Home PC)").has_value() && ms::find ("Clash Two (Home PC)")->bpm == 60,
+                   "KEEP BOTH: yours as \"Clash Two (Home PC)\", theirs as \"Clash Two\"");
+            clash ("lap-6", "Clash Three", 50, 55);
+            link.keep ("lap-6", cl::Link::Keep::mine);
+            auto kept = link.sync.item ("ss.song", "lap-6");
+            check (ms::find ("Clash Three")->bpm == 50 && kept && kept->rev == 2 && kept->data.contains ("bpm=\"50\""),
+                   "KEEP THIS COMPUTER'S: yours goes up over theirs");
+
+            // deleting a song here tells the cloud
+            const auto beforeDelete = link.sync.waiting();
+            const auto delId = ms::songId (ms::find ("Clash Three")->file);
+            ms::remove (ms::find ("Clash Three")->file);
+            link.songDeleted (delId);
+            check (! link.sync.item ("ss.song", delId).has_value() && link.sync.waiting() >= beforeDelete, "DELETE: gone from the cloud too");
+            check (link.sync.waiting() > 0 && ! link.sync.syncNow() && link.sync.lastError() == "offline",
+                   "no internet: it all waits on this computer and goes up later");
+
+            // the songs this test made go again (the other tests and the screenshots keep theirs)
+            for (auto& s : ms::list())
+                if (s.name.startsWith ("Cloud Test") || s.name.startsWith ("Road Trip") || s.name.startsWith ("Clash ")) s.file.deleteFile();
+        }
+
+        // ---- the laptop's Song Savant: the catalog is the home list (it came down earlier and is kept on disk)
+        settings.role = ga::Role::away;
+        ga::saveSettings (settings);
+        {
+            juce::MemoryBlock withFar;
+            {
+                auto hl = h;   // (the home list with "Far Away Pad")
+                ss::Catalog c2;
+                c2.sounds = hl.sounds;
+                c2.built = juce::Time::getCurrentTime();
+                withFar = cl::packLibrary (c2, "Home PC");
+            }
+            ga::sharedFolder().getChildFile ("Cloud/ss/home-library.json.gz").replaceWithData (withFar.getData(), withFar.getSize());
+            SongSavantProcessor proc;
+            proc.catalog.setCatalog (laptop);
+            const auto used = proc.catalog.catalog();
+            const ss::Sound* farOne = nullptr;
+            const ss::Sound* mineOne = nullptr;
+            for (auto& snd : used->sounds)
+            {
+                if (snd.name == "Far Away Pad") farOne = &snd;
+                if (mineOne == nullptr && onLaptop.count (ss::soundKey (snd)) > 0) mineOne = &snd;
+            }
+            check (farOne != nullptr && farOne->atHome && mineOne != nullptr && ! mineOne->atHome && proc.catalog.ownCatalog()->sounds.size() == laptop.sounds.size(),
+                   "the laptop's Song Savant suggests from the home list (\"at home\" where the laptop doesn't have it)");
+            proc.cloud->setRole (ga::Role::home);
+            check (proc.catalog.catalog()->sounds.size() == laptop.sounds.size(), "switched to home: its own sounds again");
+            proc.cloud->turnOff();
+            check (! cl::Link::isOn() && ga::loadSettings().code.isEmpty(), "TURN OFF HERE: off on this computer");
+        }
+        ga::sharedFolder().getChildFile ("Cloud").deleteRecursively();
+
+        // ---- the drive rule: a folder you added on the SanDisk is found whatever its letter
+        {
+            const auto root = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("ss-drives");
+            root.deleteRecursively();
+            const auto e = root.getChildFile ("E"), d = root.getChildFile ("D");
+            e.getChildFile ("Samples").createDirectory();
+            ga::setVolumesForTests ([e] { return std::vector<ga::Volume> { { "1A2B-3C4D", "SanDisk Extreme", e, false, true } }; });
+            juce::MemoryBlock state;
+            {
+                SongSavantProcessor p;
+                p.extraFolders.add (e.getChildFile ("Samples"));
+                p.getStateInformation (state);
+            }
+            e.moveFileTo (d);
+            ga::setVolumesForTests ([d] { return std::vector<ga::Volume> { { "1A2B-3C4D", "SanDisk Extreme", d, false, true } }; });
+            {
+                SongSavantProcessor p;
+                p.setStateInformation (state.getData(), (int) state.getSize());
+                check (p.extraFolders.size() == 1 && p.extraFolders[0] == d.getChildFile ("Samples"), "a folder you added on the SanDisk: found as D: on the laptop (E: at home)");
+            }
+            ga::setVolumesForTests ([] { return std::vector<ga::Volume> {}; });
+            {
+                SongSavantProcessor p;
+                p.setStateInformation (state.getData(), (int) state.getSize());
+                juce::MemoryBlock again;
+                p.getStateInformation (again);
+                SongSavantProcessor q;
+                ga::setVolumesForTests ([d] { return std::vector<ga::Volume> { { "1A2B-3C4D", "SanDisk Extreme", d, false, true } }; });
+                q.setStateInformation (again.getData(), (int) again.getSize());
+                check (p.extraFolders.isEmpty() && p.extraFoldersNotHere.size() == 1 && q.extraFolders.size() == 1,
+                       "the SanDisk unplugged: its folder is kept (not lost), and found again when it's back");
+            }
+            ga::setVolumesForTests (nullptr);
+            root.deleteRecursively();
+        }
+    }
+
+    void testKoolaidMan (const sstest::FakeComputer& fc)
+    {
+        section ("For Koolaid Man: a saved song's audio and map (only when Koolaid Man is here)");
+        namespace km = ss::koolaid;
+        namespace ms = ss::mysongs;
+        std::atomic<bool> cancel { false };
+        const auto cat = std::make_shared<const ss::Catalog> (ss::buildCatalog (fc.loc, cancel));
+
+        ss::SongSession song;
+        song.form.description = "upbeat pop, 120 BPM in C major";
+        song.find (*cat);
+        const auto file = ms::save (song, "Koolaid Test");
+        const auto id = ms::songId (file);
+
+        // not installed: nothing is written
+        {
+            km::Sender sender;
+            sender.send (file, cat);
+            sender.waitUntilDone (30000);
+            check (! km::isHere() && ! km::folderFor (id).exists(), "Koolaid Man isn't on this computer: nothing is made for it");
+        }
+
+        // installed (a made-up copy of it)
+        const auto fakeKm = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("ss-fake-km/Koolaid Man.vst3");
+        fakeKm.createDirectory();
+        ga::markInstalled (ga::apps::koolaidMan, "1.0.0", ga::Format::vst3, fakeKm);
+        check (km::isHere(), "Koolaid Man installed: Song Savant knows");
+
+        const auto x = km::exportOf (file, *cat);
+        check (x.has_value() && x->songId == id && x->name == "Koolaid Test" && ! x->arrangement.empty() && std::abs (x->song.bpm - 120.0) < 0.01,
+               "the saved song, the way ARRANGE plays it (" + juce::String (x ? (int) x->arrangement.sections.size() : 0) + " sections at 120 BPM)");
+        if (! x) return;
+        const auto problem = km::write (*x);
+        const auto dir = km::folderFor (id);
+        check (problem.isEmpty() && dir.getChildFile ("song.wav").existsAsFile() && dir.getChildFile ("drums.wav").existsAsFile()
+               && dir.getChildFile ("map.json").existsAsFile() && dir.getParentDirectory() == ss::paths::documentsDir().getChildFile ("For Koolaid Man"),
+               "song.wav, drums.wav and map.json in Documents/Song Savant/For Koolaid Man/<the song's id> " + problem);
+
+        // the audio: the whole song from bar 1, the drums alone the same length
+        const int bars = x->arrangement.totalBars();
+        juce::WavAudioFormat fmt;
+        auto read = [&fmt] (const juce::File& f)
+        {
+            juce::AudioBuffer<float> b;
+            if (std::unique_ptr<juce::AudioFormatReader> r (fmt.createReaderFor (new juce::FileInputStream (f), true)); r != nullptr)
+            {
+                b.setSize ((int) r->numChannels, (int) r->lengthInSamples);
+                r->read (&b, 0, (int) r->lengthInSamples, 0, true, true);
+            }
+            return b;
+        };
+        const auto all = read (dir.getChildFile ("song.wav"));
+        const auto drums = read (dir.getChildFile ("drums.wav"));
+        const int expected = (int) std::ceil ((bars * 4 * 60.0 / 120.0 + 1.0) * 44100.0);
+        check (all.getNumChannels() == 2 && all.getNumSamples() == expected && drums.getNumSamples() == expected,
+               "both last the whole song (" + juce::String (bars) + " bars at 120 BPM, plus a second for the last notes)");
+        const int firstBar = (int) (2.0 * 44100.0);
+        const float allPeak = all.getMagnitude (0, all.getNumSamples()), drumsPeak = drums.getMagnitude (0, drums.getNumSamples());
+        check (allPeak > 0.05f && allPeak <= 1.0f && drumsPeak > 0.05f && drums.getRMSLevel (0, 0, drums.getNumSamples()) < all.getRMSLevel (0, 0, all.getNumSamples()),
+               "the song has sound (peak " + juce::String (allPeak, 2) + ", never clipped), the drums alone are quieter than the whole song");
+        check (all.getRMSLevel (0, 0, firstBar) > 0.0f || all.getRMSLevel (0, firstBar, firstBar) > 0.0f, "it starts at bar 1");
+
+        // the map
+        const auto map = juce::JSON::parse (dir.getChildFile ("map.json"));
+        bool sectionsRight = map["sections"].size() == (int) x->arrangement.sections.size();
+        int at = 1, chorusEnergy = 0, verseEnergy = 9;
+        for (int i = 0; sectionsRight && i < map["sections"].size(); ++i)
+        {
+            const auto s = map["sections"][i];
+            const auto& real = x->arrangement.sections[(size_t) i];
+            const int e = s["energy"];
+            sectionsRight = s["name"].toString() == real.name && (int) s["startBar"] == at && (int) s["bars"] == real.bars && e >= 1 && e <= 5;
+            if (real.name.startsWithIgnoreCase ("Chorus")) chorusEnergy = juce::jmax (chorusEnergy, e);
+            if (real.name.startsWithIgnoreCase ("Verse")) verseEnergy = juce::jmin (verseEnergy, e);
+            at += real.bars;
+        }
+        check (map["songId"].toString() == id && map["name"].toString() == "Koolaid Test" && std::abs ((double) map["bpm"] - 120.0) < 0.01
+               && map["timeSignature"].toString() == "4/4" && (int) map["bars"] == bars && map["key"].toString() == "C Major",
+               "map.json: the song's id, name, tempo, key, time signature and bars");
+        check (sectionsRight, "map.json: every section, its start bar, its bars and its energy (1 to 5)");
+        check (chorusEnergy == 0 || verseEnergy == 9 || chorusEnergy >= verseEnergy,
+               "a chorus is at least as big as a verse (" + juce::String (chorusEnergy) + " vs " + juce::String (verseEnergy) + ")");
+        int kicks = 0, snares = 0, hats = 0, outside = 0, sketchKicks = 0;
+        const juce::Array<juce::var> noHits;
+        const auto* hitList = map["hits"].getArray();
+        for (auto& h : hitList != nullptr ? *hitList : noHits)
+        {
+            const auto d = h["drum"].toString();
+            kicks += d == "kick";
+            snares += d == "snare";
+            hats += d == "hat";
+            const int b = h["bar"];
+            const double beat = h["beat"];
+            if (b < 1 || b > bars || beat < 1.0 || beat >= 5.0) ++outside;
+        }
+        for (auto& n : x->song.notes)
+            if (x->song.parts[(size_t) n.part].type == ss::PartType::drums && n.note == 36) ++sketchKicks;
+        check (kicks > 0 && snares > 0 && hats > 0 && kicks == sketchKicks && outside == 0,
+               "map.json: every kick (" + juce::String (kicks) + "), snare (" + juce::String (snares) + ") and hat (" + juce::String (hats)
+               + "), by bar and beat (from 1)");
+
+        // in the background (what SAVE SONG does), a rename and a delete
+        {
+            dir.deleteRecursively();
+            km::Sender sender;
+            sender.send (file, cat);
+            sender.send (file, cat);              // (twice: written once)
+            check (sender.waitUntilDone (60000) && sender.lastError().isEmpty() && dir.getChildFile ("map.json").existsAsFile(),
+                   "SAVE SONG sends it in the background");
+        }
+        km::rename (id, "Koolaid Renamed");
+        check (juce::JSON::parse (dir.getChildFile ("map.json"))["name"].toString() == "Koolaid Renamed", "RENAME: Koolaid Man sees the new name");
+        km::remove (id);
+        check (! dir.exists(), "DELETE: its folder goes too");
+
+        // a song that comes down from the cloud is made ready for Koolaid Man too
+        {
+            auto settings = ga::loadSettings();
+            settings.code = ga::newSyncCode();
+            settings.serverUrl = "http://127.0.0.1:9";
+            settings.role = ga::Role::home;
+            settings.deviceName = "Home PC";
+            ga::saveSettings (settings);
+            SongSavantProcessor proc;
+            proc.catalog.setCatalog (*cat);
+            const auto base = file.loadFileAsString();
+            cloudtest::editCopy ([&] (auto& items, auto&)
+            {
+                cloudtest::putItem (items, cloudtest::songItem ("km-lap-1", "Laptop Groove", 1, cloudtest::songText (base, "Laptop Groove", "km-lap-1", 120)));
+            });
+            proc.cloud->keepInStep();
+            check (proc.koolaid->waitUntilDone (60000) && km::folderFor ("km-lap-1").getChildFile ("map.json").existsAsFile()
+                   && juce::JSON::parse (km::folderFor ("km-lap-1").getChildFile ("map.json"))["name"].toString() == "Laptop Groove",
+                   "a song made on the laptop: ready for Koolaid Man at home too");
+            cloudtest::editCopy ([&] (auto& items, auto&)
+            {
+                cloudtest::putItem (items, cloudtest::songItem ("km-lap-1", "Laptop Groove", 2, {}, true));
+            });
+            proc.cloud->keepInStep();
+            check (! km::folderFor ("km-lap-1").exists(), "deleted on the laptop: gone here too");
+            proc.cloud->turnOff();
+        }
+        ga::sharedFolder().getChildFile ("Cloud").deleteRecursively();
+        if (auto f = ms::find ("Laptop Groove")) ms::remove (f->file);
+        ms::remove (file);
+        ga::sharedFolder().getChildFile ("Installed").getChildFile ("km.json").deleteFile();
+        fakeKm.getParentDirectory().deleteRecursively();
+        check (! km::isHere(), "(Koolaid Man gone again)");
+        km::folder().deleteRecursively();
     }
 
     void testFavorites (const sstest::FakeComputer& fc)
@@ -4359,6 +4862,41 @@ namespace
                         kitFile.getParentDirectory().deleteRecursively();
                     }
                 }
+                if (name.startsWith ("cloud"))
+                {
+                    auto& v = e->getView();
+                    if (name != "cloud-off" && name != "cloud-laptop")
+                    {
+                        auto st = ga::loadSettings();
+                        st.code = "ABCDEFGHJKLMNPQRSTUV";
+                        st.serverUrl = "http://127.0.0.1:9";
+                        st.role = ga::Role::home;
+                        st.deviceName = "Home PC";
+                        ga::saveSettings (st);
+                        cloudtest::editCopy ([] (auto& items, auto& clashes)
+                        {
+                            ga::Item lap;
+                            lap.kind = "device"; lap.id = "the-laptop"; lap.name = "Laptop"; lap.data = "{\"role\":\"away\"}";
+                            lap.rev = 3; lap.modified = juce::Time::currentTimeMillis() - 3 * 3600 * 1000;
+                            cloudtest::putItem (items, lap);
+                            ga::Item lib;
+                            lib.kind = "ss.library"; lib.id = "home"; lib.name = "Sounds on Home PC"; lib.data = "{\"count\":1284}"; lib.rev = 2;
+                            cloudtest::putItem (items, lib);
+                            auto theirs = cloudtest::songItem ("back-roads", "Back Roads", 2, "<SongSavantSong name=\"Back Roads\"/>");
+                            juce::DynamicObject::Ptr c = new juce::DynamicObject();
+                            auto mine = theirs;
+                            mine.rev = 1;
+                            c->setProperty ("mine", mine.toVar());
+                            c->setProperty ("files", juce::Array<juce::var>());
+                            c->setProperty ("theirs", theirs.toVar());
+                            clashes.add (juce::var (c.get()));
+                        });
+                    }
+                    v.showCloud();
+                    if (name == "cloud-laptop") v.getCloud().typeCodeForTests();
+                    if (name != "cloud-off" && name != "cloud-laptop") v.getCloud().showCodeForTests (true);
+                    juce::MessageManager::getInstance()->runDispatchLoopUntil (100);
+                }
                 if (name.startsWith ("manual"))
                 {
                     auto& v = e->getView();
@@ -4390,6 +4928,11 @@ namespace
             juce::PNGImageFormat png;
             check (out.openedOk() && png.writeImageToStream (img, out), "wrote " + f.getFileName());
             std::cout << "  " << f.getFullPathName() << std::endl;
+            if (name.startsWith ("cloud"))
+            {
+                ga::leaveCloud();
+                ga::sharedFolder().getChildFile ("Cloud/ss").deleteRecursively();
+            }
             if (name == "masterclass-coach")
                 if (auto* e = dynamic_cast<SongSavantEditor*> (ed.get()))
                 {
@@ -4497,6 +5040,9 @@ namespace
         shoot ("setup-check-empty", false, 1140, 800, 2);
         shoot ("setup-check-results", true, 1140, 800, 2);
         shoot ("setup-check-small", true, 1060, 780, 2);
+        shoot ("cloud-off", false, 1240, 820, 0);
+        shoot ("cloud-laptop", false, 1060, 780, 0);
+        shoot ("cloud-on", false, 1240, 820, 0);
         shoot ("welcome", false, 1240, 820, 0);
         shoot ("welcome-small", false, 1060, 780, 0);
         shoot ("manual", false, 1240, 820, 0);
@@ -4506,6 +5052,7 @@ namespace
         shoot ("song-light", false, 1240, 820, 0, {}, "warm modern worship like Elevation Worship, 72 BPM in D major");
         shoot ("manual-light", false, 1240, 820, 0);
         shoot ("welcome-light", false, 1240, 820, 0);
+        shoot ("cloud-light", false, 1240, 820, 0);
         shoot ("library-light", false, 1240, 820, 1, "warm pad");
         shoot ("setup-check-light", true, 1140, 800, 2);
         shoot ("drum-maps-kit-light", false, 1240, 820, 3);
@@ -4571,6 +5118,8 @@ int main (int argc, char** argv)
     testArrangement (fc);
     testFavorites (fc);
     testGrooveGrabberLink (fc);
+    testCloud (fc);
+    testKoolaidMan (fc);
     testSketch();
     testKeyboard();
     testFollowChord();

@@ -373,6 +373,13 @@ namespace ss::cloud
 
     juce::File Link::writeSong (const ga::Item& item, const juce::File& over)
     {
+        const auto f = writeSongFile (item, over);
+        if (f.existsAsFile()) listeners.call ([&f] (Listener& l) { l.songArrived (f); });
+        return f;
+    }
+
+    juce::File Link::writeSongFile (const ga::Item& item, const juce::File& over)
+    {
         auto x = juce::XmlDocument::parse (item.data);
         if (x == nullptr || ! x->hasTagName ("SongSavantSong")) return {};
         mysongs::folder().createDirectory();
@@ -449,6 +456,7 @@ namespace ss::cloud
         {
             mysongs::remove (files[id]);                 // (a copy goes to Backups)
             states.erase (id);
+            listeners.call ([&id] (Listener& l) { l.songRemoved (id); });
         }
         for (auto& id : plan.keepBoth)
         {

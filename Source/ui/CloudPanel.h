@@ -32,6 +32,7 @@ namespace ss::ui
 
         // (the tests and the screenshots)
         void showCodeForTests (bool b)            { codeShown = b; refresh(); }
+        void typeCodeForTests()                   { typingCode = true; refresh(); }
         juce::String statusLine() const;
         juce::Rectangle<int> tutorialArea (const juce::String& what) const;
 
@@ -62,5 +63,6 @@ namespace ss::ui
         void homeLibraryChanged() override         { refresh(); if (onChanged) onChanged(); }
         void timerCallback() override              { if (isVisible()) refresh(); }
         juce::StringArray infoLines() const;
+        juce::String offText() const;
     };
 }
