@@ -3187,6 +3187,18 @@ namespace
                        aFlat = ss::chordFromNotes ({ 44, 48, 51 }, 7);
             check (bFlat && bFlat->name == "Bb" && cSharpDim && cSharpDim->name == "C#dim" && aFlat && aFlat->name == "Ab",
                    "a chord you play outside the key: Bb in C major (not A#), C#dim in D minor (not Dbdim), Ab in G major");
+            const auto dSharpDim = ss::chordFromNotes ({ 51, 54, 57 }, 21), eFlatMaj = ss::chordFromNotes ({ 51, 55, 58 }, 21);
+            check (dSharpDim && dSharpDim->name == "D#dim" && eFlatMaj && eFlatMaj->name == "Eb",
+                   "in A minor: D#dim (its raised 4th) but Eb (not D#) for a chord on that note");
+            {
+                const auto typed = ss::chordFromName ("Ebmaj9"), heardThere = ss::chordFromNotes ({ 51, 55, 62 }, 21);   // Eb G D
+                const auto respelled = heardThere ? ss::spelledLike (*heardThere, *typed, {}) : ss::Chord();
+                const auto sharpSong = ss::spelledLike (*ss::chordFromName ("Ebmaj7"), ss::Chord(), { *ss::chordFromName ("D#m") });
+                check (respelled.name == "Ebmaj7" && sharpSong.name == "D#maj7"
+                           && ss::notesOfChord ({ 51, 55, 62 }, *typed) && ! ss::notesOfChord ({ 51, 55, 61 }, *typed),
+                       "a chord read from your notes is spelled the way the song writes that note (Ebmaj7 by your Ebmaj9; D#maj7 "
+                       "beside a D#m), and some of the chord's own notes played again are not a new chord");
+            }
             const auto r1 = ss::chordFromRoman ("bVII", 0, false, false), r2 = ss::chordFromRoman (juce::String::fromUTF8 ("#iv\xc2\xb0"), 5, false, true);
             check (r1 && r1->name == "Bb" && r2 && r2->name == "Bdim", "numerals: bVII in C is Bb, #iv dim in F is Bdim");
 
@@ -4520,6 +4532,20 @@ namespace
                             const bool fm9 = notesAt (0.0) == std::set<int> { 5, 8, 0, 3, 7 };          // F Ab C Eb G
                             const bool bb13 = notesAt (4.0) == std::set<int> { 10, 2, 8, 0, 7 };        // Bb D Ab C G (the 5th makes room)
                             const bool ebmaj9 = notesAt (8.0) == std::set<int> { 3, 7, 10, 2, 5 };      // Eb G Bb D F
+                            // typed over a bar with a chord halfway through it: that chord goes (the whole bar is what you typed)
+                            roll.pickChordAt (10, "D#maj7");
+                            const bool midThere = proc.song.arrangement.sections[2].beatChords.count (10) == 1;
+                            tp.setRepeat (false);
+                            roll.showTypeChords (8);
+                            tp.box.setText ("Ebmaj9 Cm9", false);
+                            tp.finish (true);
+                            const auto& hook = proc.song.arrangement.sections[2];
+                            bool noSharps = true;
+                            for (auto& [b, name] : hook.beatChords) noSharps = noSharps && ! name.contains ("#");
+                            for (auto& name : hook.chords) noSharps = noSharps && ! name.contains ("#");
+                            check (midThere && hook.beatChords.count (10) == 0 && hook.chords[2] == "Ebmaj9" && hook.chords[3] == "Cm9" && noSharps,
+                                   "chords typed over a bar with a chord halfway through it: that one goes, in the order typed, "
+                                   "and nothing is renamed with sharps (" + hook.chords.joinIntoString (" ") + ")");
                             check (typeOpen && refused && asTyped && fm9 && bb13 && ebmaj9,
                                    "TYPE A CHORD: Cxyz is refused and nothing changes; Fm9 Bb13 EbMaj9 Cm9 goes in one bar each, repeated, and "
                                    "plays its 9ths and 13ths (" + juce::String ((int) typeOpen) + juce::String ((int) refused) + juce::String ((int) asTyped)

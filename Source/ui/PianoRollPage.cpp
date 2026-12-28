@@ -1724,8 +1724,8 @@ namespace ss::ui
         std::vector<Chord> found;
         juce::PopupMenu m;
         m.addSectionHeader ("In " + plan.keyText());
-        const juce::StringArray numerals = minor ? juce::StringArray { "i", "ii°", "III", "iv", "v", "VI", "VII" }
-                                                 : juce::StringArray { "I", "ii", "iii", "IV", "V", "vi", "vii°" };
+        const juce::StringArray numerals = minor ? juce::StringArray { "i", juce::String::fromUTF8 ("ii\xc2\xb0"), "III", "iv", "v", "VI", "VII" }
+                                                 : juce::StringArray { "I", "ii", "iii", "IV", "V", "vi", juce::String::fromUTF8 ("vii\xc2\xb0") };   // (the ° as UTF-8: "iiÂ°" otherwise)
         for (auto& n : numerals)
             if (auto c = chordFromRoman (n, tonic, minor, flats))
             {
@@ -1792,8 +1792,8 @@ namespace ss::ui
         m.addItem (9005, "Type a chord (or a few)...");
         m.addSeparator();
         m.addSectionHeader ("In " + plan.keyText());
-        const juce::StringArray numerals = minor ? juce::StringArray { "i", "ii°", "III", "iv", "v", "VI", "VII" }
-                                                 : juce::StringArray { "I", "ii", "iii", "IV", "V", "vi", "vii°" };
+        const juce::StringArray numerals = minor ? juce::StringArray { "i", juce::String::fromUTF8 ("ii\xc2\xb0"), "III", "iv", "v", "VI", "VII" }
+                                                 : juce::StringArray { "I", "ii", "iii", "IV", "V", "vi", juce::String::fromUTF8 ("vii\xc2\xb0") };   // (the ° as UTF-8: "iiÂ°" otherwise)
         for (auto& n : numerals)
             if (auto c = chordFromRoman (n, tonic, minor, flats)) add (m, *c, c->name + "   (" + n + ")");
         juce::PopupMenu richer, any;
@@ -1952,7 +1952,10 @@ namespace ss::ui
                 std::sort (y.begin(), y.end());
                 return a.root % 12 == b.root % 12 && x == y;          // (Bb and A#: the same chord, left as it's spelled)
             };
-            if (const auto c = chordFromNotes (pitches, plan.key, plan.spelling); c.has_value() && ! same (*c, byBeat[(size_t) beat]))
+            if (notesOfChord (pitches, byBeat[(size_t) beat])) continue;                   // the chord there, played again
+            auto c = chordFromNotes (pitches, plan.key, plan.spelling);
+            if (c.has_value()) c = spelledLike (*c, byBeat[(size_t) beat], byBeat);       // Eb, as you typed it, not D#
+            if (c.has_value() && ! same (*c, byBeat[(size_t) beat]))
             {
                 setBeatChord (proc.song.arrangement, plan, section, beat, c->name);
                 changed = true;
@@ -2079,6 +2082,10 @@ namespace ss::ui
         const int leftOver = names.size() - (int) picks.size();
         if (repeat)
             for (int i = 0; bar < s.bars; ++bar, ++i) picks.push_back ({ bar * 4, names[i % names.size()] });
+        // a chord typed is the whole bar (from where it starts): a chord left halfway through that bar goes (1.24.2)
+        for (size_t i = 0, n = picks.size(); i < n; ++i)
+            for (int b = picks[i].first + 1; b % 4 != 0; ++b)
+                if (s.beatChords.count (b) > 0) picks.push_back ({ b, {} });
         pickChordsAt (picks);
         status = names.joinIntoString (" ") + " in the " + s.name + " from bar " + juce::String (beat / 4 + 1)
                  + (repeat ? ", repeated to its end" : juce::String())

@@ -688,6 +688,13 @@ Built in steps, each one a build the owner can try:
     for a chord with stray notes still uses only the plain kinds (a C with a stray F is C, not Cadd11).
   - START OVER at the bottom of the menu: "Clear the chords I picked" (what "All of Song Savant's chords" was) and
     "Clear them and this part's notes" (`clearChordsAndNotes`, UNDO brings the notes back).
+- **Typed chords stay as typed** *(1.24.3; the owner's video: an A minor chorus with Fm9 Bb13 Ebmaj9 Cm9 typed in showed
+  D#maj9 and an extra D#maj7 halfway through bar 7, "it didnt place the last chord in the right order")*: chords the
+  strip reads from your parts' notes (`nameChordsFromParts`, pasted chords) take the song's own spelling of that root
+  (`spelledLike`: the chord they replace, then the section's), and notes that are all the chord's own
+  (`notesOfChord`) don't make a new chord halfway through its bar. Typing chords clears any chord left halfway through
+  the bars they go in. In a minor key the b5 is flat (Eb in A minor) except a diminished chord there (D#dim). The
+  strip menu's "ii°" / "vii°" were read as Latin-1 (shown "iiÂ°", and played Bm): now UTF-8, so Bdim.
 - **Keys and chords keep your spelling** *(1.24.2; the owner: "when i type a flat in song savant it displays as a #, is
   there any reason it shouldnt display as i type or choose?")*: a key was only a number (0..23), so "in Db" showed C#
   Major. Now `KeySpelling` (usual / sharps / flats) goes with it: `parseKey` reports how it was written, the SONG page's

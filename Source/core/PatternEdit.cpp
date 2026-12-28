@@ -1069,8 +1069,49 @@ namespace ss
         return near < 0 ? -1 : nearestWithPc (pc, near);
     }
 
+    namespace
+    {
+        // "Eb" from "Ebmaj9", "F#" from "F#m7", "B" from "Bm"
+        juce::String rootText (const juce::String& name)
+        {
+            if (name.isEmpty()) return {};
+            return name.substring (0, name.length() > 1 && (name[1] == '#' || name[1] == 'b') ? 2 : 1);
+        }
+    }
+
+    Chord spelledLike (Chord c, const Chord& here, const std::vector<Chord>& around)
+    {
+        const auto mine = rootText (c.name);
+        if (mine.isEmpty()) return c;
+        auto spellingFor = [&c] (const Chord& other) -> juce::String
+        {
+            return ((other.root % 12) + 12) % 12 == ((c.root % 12) + 12) % 12 ? rootText (other.name) : juce::String();
+        };
+        auto theirs = spellingFor (here);
+        for (size_t i = 0; theirs.isEmpty() && i < around.size(); ++i) theirs = spellingFor (around[i]);
+        if (theirs.isNotEmpty() && theirs != mine) c.name = theirs + c.name.substring (mine.length());
+        return c;
+    }
+
+    bool notesOfChord (const std::vector<int>& pitches, const Chord& c)
+    {
+        const auto pcs = c.pitchClasses();
+        if (pitches.empty() || pcs.empty()) return false;
+        for (int p : pitches)
+            if (std::find (pcs.begin(), pcs.end(), ((p % 12) + 12) % 12) == pcs.end()) return false;
+        return true;
+    }
+
     std::optional<Chord> chordFromNotes (const std::vector<int>& pitches, int key, KeySpelling spelling)
     {
+        // a diminished chord on a minor key's raised 4th is sharp (D#dim in A minor); a chord there otherwise flat (Eb)
+        auto rootName = [key, spelling] (int root, const char* suffix)
+        {
+            const juce::String k (suffix);
+            const bool dim = k == "dim" || k == "dim7" || k == "m7b5";
+            if (dim && key >= 12 && ((root - key % 12) % 12 + 12) % 12 == 6) return pitchName (root, false);
+            return noteNameInKey (root, key, spelling);
+        };
         std::vector<int> pcs;
         int bass = 1000;
         for (int p : pitches)
@@ -1096,7 +1137,7 @@ namespace ss
         {
             for (int root = 0; root < 12; ++root)
             {
-                auto c = chordFromName (noteNameInKey (root, key, spelling) + suffix);
+                auto c = chordFromName (rootName (root, suffix) + suffix);
                 if (! c.has_value()) continue;
                 auto cp = c->pitchClasses();
                 std::sort (cp.begin(), cp.end());
@@ -1117,7 +1158,7 @@ namespace ss
         {
             for (int root = 0; root < 12; ++root)
             {
-                auto c = chordFromName (noteNameInKey (root, key, spelling) + suffix);
+                auto c = chordFromName (rootName (root, suffix) + suffix);
                 if (! c.has_value()) continue;
                 const auto cp = c->pitchClasses();
                 int match = 0, missing = 0;

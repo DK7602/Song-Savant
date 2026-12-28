@@ -42,7 +42,7 @@ namespace ss
     bool keyUsesFlats (int key, KeySpelling = KeySpelling::usual);    // key: 0..11 major, 12..23 minor
     // A note's name in a key (1.24.2): the key's own notes with its sharps or flats (as it's spelled), and a note from
     // outside it the way musicians write it there: Db, Eb, Ab and Bb in C major (F# for its raised 4th); in a minor key
-    // its b2 flat and its raised notes sharp (C#, D#, F# and G# in A minor)
+    // its b2 and b5 flat (Bb, Eb in A minor) and its raised notes sharp (C#, F#, G#)
     juce::String noteNameInKey (int pitchClass, int key, KeySpelling = KeySpelling::usual);
 
     struct PartsPlan

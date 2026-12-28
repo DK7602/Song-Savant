@@ -324,7 +324,10 @@ namespace ss
                 if (std::abs (start - beat) > 0.02) continue;
                 const auto byBeat = chordsByBeat (plan, arrangement.sections[(size_t) section]);
                 if (beat < 0 || beat >= (int) byBeat.size()) continue;
-                if (const auto c = chordFromNotes (pitches, plan.key, plan.spelling); c.has_value() && ! same (*c, byBeat[(size_t) beat]))
+                if (notesOfChord (pitches, byBeat[(size_t) beat])) continue;               // the chord there, played again
+                auto c = chordFromNotes (pitches, plan.key, plan.spelling);
+                if (c.has_value()) c = spelledLike (*c, byBeat[(size_t) beat], byBeat);   // Eb, as you typed it, not D#
+                if (c.has_value() && ! same (*c, byBeat[(size_t) beat]))
                 {
                     setBeatChord (arrangement, plan, section, beat, c->name);
                     changed = true;

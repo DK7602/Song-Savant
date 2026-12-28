@@ -55,6 +55,12 @@ namespace ss
     // The chord these notes make (three or more different notes): its name spelled for the key (`noteNameInKey`), the
     // lowest note as the root when it can be ("C E G" is C, "E G C" is C too); nothing when they make no chord it knows
     std::optional<Chord> chordFromNotes (const std::vector<int>& pitches, int key, KeySpelling = KeySpelling::usual);
+    // That chord with its root spelled the way the song already writes that note (1.24.2): the chord it replaces first
+    // (`here`), then the section's (`around`). You typed Ebmaj9, your notes there make Ebmaj7: Ebmaj7, not D#maj7.
+    Chord spelledLike (Chord, const Chord& here, const std::vector<Chord>& around);
+    // Whether these notes are all the chord's own (some of its notes, played again halfway through its bar): then they
+    // don't make a new chord there (1.24.2: Eb G D under an Ebmaj9 isn't a new Ebmaj7)
+    bool notesOfChord (const std::vector<int>& pitches, const Chord&);
     // Whether a part mostly plays chords (two or more different notes at once; an octave isn't a chord), from its notes:
     // an empty part counts as chords
     bool playsChords (const std::vector<PatternNote>&);

@@ -634,8 +634,9 @@ namespace ss
         const int degree = mod12 (pc - key % 12);
         const auto* scale = minor ? minorScale : majorScale;
         if (std::find (scale, scale + 7, degree) != scale + 7) return pitchName (pc, keyUsesFlats (key, spelling));
-        // from outside the key: major's b2, b3, b6, b7 flat and its #4 sharp; minor's b2 flat and its raised 3rd, 4th, 6th, 7th sharp
-        return pitchName (pc, minor ? degree == 1 : degree != 6);
+        // from outside the key: major's b2, b3, b6, b7 flat and its #4 sharp; minor's b2 and b5 flat (Bb and Eb in A
+        // minor) and its raised 3rd, 6th and 7th sharp (C#, F#, G#)
+        return pitchName (pc, minor ? (degree == 1 || degree == 6) : degree != 6);
     }
 
     namespace
