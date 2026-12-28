@@ -505,7 +505,7 @@ That's it. Your other Grabber Audio apps use the same code on that computer, so 
 
 - **SAVE SONG** on either computer and the song is on the other one too, in FAVS, the next time it's online. Renames and deletes go across as well.
 - **On the laptop**, palettes come from your home computer's list of sounds. A card for a sound the laptop doesn't have says **(at home)**, and the LIBRARY marks it **AT HOME**: you can't hear it here, but it's what the song will use at home. Sounds the laptop has too play as usual.
-- **No internet?** Everything keeps working. Songs wait on the computer and go up when it's back online. **SYNC NOW** (in the cloud panel) checks straight away.
+- **No internet?** Everything keeps working. Songs wait on the computer and go up when it's back online. **SYNC NOW** (in the cloud panel) checks straight away, then says "Synced just now" with how many songs are in the cloud, or what went wrong.
 - **A song changed on both computers** before they caught up: the cloud panel (and the red dot on the cloud) asks which one you want. **KEEP THIS COMPUTER'S**, **KEEP THE OTHER ONE**, or **KEEP BOTH** (yours becomes "Song name (this computer's name)"). Nothing is lost: the one you don't keep goes to BACKUPS.
 - Before the cloud brings a newer copy of a song, the old one goes to BACKUPS, the same as when you save over it.
 
@@ -694,7 +694,7 @@ In Cubase (or any VST3 DAW), add Song Savant on an instrument track: it's in the
 | Dragging MIDI into Cubase made a silent track | Drop it on the lane of a track that has the instrument, or set the new MIDI track's output to that instrument. |
 | The markers didn't appear in Cubase | Cubase puts them on a Marker track; add one if your project has none (Project > Add Track > Marker). |
 | The Library is empty | Wait for "Reading your libraries..." to finish, then click REFRESH LIBRARY. Run the setup check to see what was found. |
-| A song saved on the other computer isn't here | Both computers need to be online once after saving. Click the cloud: the panel says when it last synced; SYNC NOW checks straight away. |
+| A song saved on the other computer isn't here | Your songs go up from the computer they're on while Song Savant is open there, so open it once on that computer with the cloud on. Click the cloud: the panel says when it last synced and how many songs are in the cloud, and "Your other computers" lists the computers using your code (none? the other one hasn't joined with this code: compare SHOW MY CODE on both). SYNC NOW checks straight away. |
 | The laptop's cards say "(at home)" | That sound is on your home computer, not this one: it's what the song uses at home. Pick another sound if you want to hear it on the trip. |
 | Windows says "Windows protected your PC" | Click More info, then Run anyway. The installer isn't signed yet. |
 

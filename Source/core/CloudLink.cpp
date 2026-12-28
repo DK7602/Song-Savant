@@ -198,6 +198,9 @@ namespace ss::cloud
         }
         sync.startBackground();
         sync.syncSoon();
+        // songs saved before the cloud was on go up now, not only after the next save
+        juce::WeakReference<Link> self (this);
+        juce::MessageManager::callAsync ([self] { if (auto* l = self.get()) l->keepInStep(); });
     }
 
     juce::String Link::computerName (const juce::String& deviceId) const

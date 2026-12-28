@@ -53,6 +53,7 @@ namespace ss::ui
         juce::Rectangle<float> card, textArea, codeArea, clashArea;
         bool typingCode = false, codeShown = false, busy = false, offArmed = false;
         juce::String message;                       // what just happened ("Couldn't reach the cloud...")
+        juce::int64 syncAskedAt = 0;                // SYNC NOW was clicked then (ms): the message says how it went
         std::vector<ss::cloud::Link::SongClash> clashList;
 
         void refresh();
@@ -61,7 +62,8 @@ namespace ss::ui
         void startJoin();
         void cloudChanged() override               { refresh(); if (onChanged) onChanged(); }
         void homeLibraryChanged() override         { refresh(); if (onChanged) onChanged(); }
-        void timerCallback() override              { if (isVisible()) refresh(); }
+        void timerCallback() override;
+        juce::String songsLine() const;
         juce::StringArray infoLines() const;
         juce::String offText() const;
     };

@@ -688,6 +688,12 @@ Built in steps, each one a build the owner can try:
     for a chord with stray notes still uses only the plain kinds (a C with a stray F is C, not Cadd11).
   - START OVER at the bottom of the menu: "Clear the chords I picked" (what "All of Song Savant's chords" was) and
     "Clear them and this part's notes" (`clearChordsAndNotes`, UNDO brings the notes back).
+- **The cloud panel says what happened** *(1.24.1; the owner: "none of my saved stuff is showing up on laptop and i hit
+  sync now and its been syncing for quite a few minutes with no results")*: SYNC NOW's "Syncing..." stayed for good;
+  now it ends in "Synced just now" (with the songs line) or the problem in plain words (`problemText`: unknown code,
+  busy, an unexpected answer...), and the status line shows a problem instead of "Syncing for the first time..." for
+  ever. A "Songs: N in the cloud, M in My Songs" line. `Link::start` runs `keepInStep` straight away, so songs saved
+  before the cloud was on go up without waiting for a save.
 - **Working away from home: the Grabber Audio Cloud, step 2** *(1.24.0; the owner: "build a complete song on vacation
   and drag n drop my parts when I get home"; the plan: `docs/CLOUD-PLAN.md`, the checklist: `docs/CLOUD-PROGRESS.md`)*:
   - The shared module (`grabber_cloud`, from the Grabber-Audio-Cloud repository; a copy in `ThirdParty/grabber_cloud`,
