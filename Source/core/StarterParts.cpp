@@ -731,6 +731,89 @@ namespace ss
         return out;
     }
 
+    std::vector<TypedChord> chordsWithBeats (const juce::String& text, juce::String& notKnown)
+    {
+        notKnown.clear();
+        // "(1)", "(2 beats)", "( 1 beat )": a chord's beats, as " @N " ("C7(9)" is a chord: only 1..4 when it's
+        // written onto the chord, any number up to 16 with a space before it or the word "beat")
+        juce::String t;
+        for (int i = 0; i < text.length();)
+        {
+            if (text[i] == '(')
+            {
+                int j = i + 1;
+                while (j < text.length() && text[j] == ' ') ++j;
+                int k = j;
+                while (k < text.length() && juce::CharacterFunctions::isDigit (text[k])) ++k;
+                if (k > j)
+                {
+                    const int n = text.substring (j, k).getIntValue();
+                    int m = k;
+                    while (m < text.length() && text[m] == ' ') ++m;
+                    bool word = false;
+                    if (text.substring (m).startsWithIgnoreCase ("beats")) { m += 5; word = true; }
+                    else if (text.substring (m).startsWithIgnoreCase ("beat")) { m += 4; word = true; }
+                    while (m < text.length() && text[m] == ' ') ++m;
+                    const bool spaced = i == 0 || text[i - 1] == ' ' || text[i - 1] == ',';
+                    if (m < text.length() && text[m] == ')' && n >= 1 && n <= 16 && (word || spaced || n <= 4))
+                    {
+                        t << " @" << n << " ";
+                        i = m + 1;
+                        continue;
+                    }
+                }
+            }
+            t += text[i];
+            ++i;
+        }
+        t = t.replace (",", " ").replace (" - ", " ").replace (";", " ");
+
+        struct Item { juce::String name; int beats = -1, holds = 0; };
+        auto read = [&notKnown] (const juce::String& part, bool bars)
+        {
+            std::vector<Item> items;
+            juce::StringArray words;
+            words.addTokens (part, " \t\n\r", "");
+            for (auto w : words)
+            {
+                while (w.endsWithChar ('.')) w = w.dropLastCharacters (1);     // "(1 beat). Bb7": the full stop
+                if (w.isEmpty() || w == "-") continue;
+                if (w.startsWithChar ('@')) { if (! items.empty() && items.back().beats < 0) items.back().beats = w.substring (1).getIntValue(); continue; }
+                if (w == "/" && bars && ! items.empty()) { ++items.back().holds; continue; }
+                if (auto c = chordFromTyped (w)) items.push_back ({ c->name });
+                else if (notKnown.isEmpty()) notKnown = w;
+            }
+            return items;
+        };
+
+        std::vector<TypedChord> out;
+        if (! t.containsChar ('|'))
+        {
+            for (auto& it : read (t, false)) out.push_back ({ it.name, juce::jmax (0, it.beats) });
+            return out;
+        }
+        // bar lines: the chords between two share that bar
+        for (auto& bar : juce::StringArray::fromTokens (t, "|", ""))
+        {
+            auto items = read (bar, true);
+            if (items.empty()) continue;
+            bool slashes = false;
+            for (auto& it : items) slashes = slashes || it.holds > 0;
+            int given = 0, open = 0;
+            for (auto& it : items) { if (it.beats > 0) given += it.beats; else ++open; }
+            const int left = juce::jmax (open, 4 - given), share = open > 0 ? left / open : 0;
+            int seen = 0;
+            for (auto& it : items)
+            {
+                int b = it.beats;
+                if (b <= 0) b = slashes ? 1 + it.holds : (++seen == open ? left - share * (open - 1) : share);   // the last one: what's left
+                out.push_back ({ it.name, b });
+            }
+            out.back().beats = 0;                   // the bar's last chord: to its end (the next bar line starts the next bar)
+        }
+        return out;
+    }
+
     std::optional<Chord> chordFromRoman (const juce::String& numeral, int tonic, bool minorMode, bool flats)
     {
         auto s = numeral.trim();

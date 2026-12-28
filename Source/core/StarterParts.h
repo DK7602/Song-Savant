@@ -31,6 +31,17 @@ namespace ss
     // shows it; `notKnown` is the first word it couldn't read (empty when it read them all)
     juce::StringArray chordsFromTyped (const juce::String&, juce::String& notKnown);
 
+    // A progression typed in with how long each chord lasts (1.24.3). Each chord is a bar ("the rest of its bar": beats
+    // 0) unless it says otherwise: beats in brackets after it ("Cm9 (1) Dm7b5 (1) Bb7 (2)", "(2 beats)"), or bar lines
+    // ("Fm9 | Bb13 | Cm9 Dm7b5 Bb7"), where the chords in a bar share its 4 beats: 2 chords 2 each, 3 chords 1, 1 and 2,
+    // 4 chords 1 each, and a "/" holds the chord before it a beat ("Cm9 / Dm7b5 Bb7": 2, 1, 1).
+    struct TypedChord
+    {
+        juce::String name;
+        int beats = 0;                      // 0: to the end of its bar
+    };
+    std::vector<TypedChord> chordsWithBeats (const juce::String&, juce::String& notKnown);
+
     // Every chord kind Song Savant knows, as shown after the root: "", "m", "7", "m9", "13", "m7b5"...
     juce::StringArray chordKindNames();
 

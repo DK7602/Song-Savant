@@ -2058,7 +2058,7 @@ namespace ss::ui
         if (section < 0 || section >= (int) a.sections.size()) return;
         const auto& s = a.sections[(size_t) section];
         typePanel.onDone = [this, beat] (const juce::String& typed, bool repeat) { return putTypedChords (beat, typed, repeat); };
-        typePanel.setSize (juce::jmin (560, getWidth() - 16), 172);
+        typePanel.setSize (juce::jmin (600, getWidth() - 16), 186);
         typePanel.start ("TYPE A CHORD FOR BAR " + juce::String (beat / 4 + 1) + (beat % 4 != 0 ? ", BEAT " + juce::String (beat % 4 + 1) : juce::String())
                              + " OF THE " + s.name.toUpperCase() + " (OR A FEW, ONE BAR EACH)",
                          "REPEAT THEM TO THE END OF THE " + s.name.toUpperCase());
@@ -2070,24 +2070,38 @@ namespace ss::ui
         const auto& a = proc.song.arrangement;
         if (section < 0 || section >= (int) a.sections.size()) return "No section picked.";
         juce::String notKnown;
-        const auto names = chordsFromTyped (typed, notKnown);
+        const auto typedChords = chordsWithBeats (typed, notKnown);
         if (notKnown.isNotEmpty())
-            return "Song Savant doesn't know \"" + notKnown + "\" as a chord. Try a letter, then the kind: Fm9, Bb13, Ebmaj9, C#m7b5, Gsus4, D/F#.";
-        if (names.isEmpty()) return "Type a chord first, like Fm9.";
+            return "Song Savant doesn't know \"" + notKnown + "\" as a chord. Try a letter, then the kind: Fm9, Bb13, Ebmaj9, C#m7b5, Gsus4, D/F#"
+                   " (and a chord's beats in brackets after it: Cm9 (1)).";
+        if (typedChords.empty()) return "Type a chord first, like Fm9.";
         const auto& s = a.sections[(size_t) section];
+        const int total = s.bars * 4;
+        // each chord from where the one before it ends: a bar each, or the beats it says (1.24.3: Cm9 (1) Dm7b5 (1) Bb7 (2))
         std::vector<std::pair<int, juce::String>> picks;
-        picks.push_back ({ beat, names[0] });
-        int bar = beat / 4 + 1;
-        for (int i = 1; i < names.size() && bar < s.bars; ++i, ++bar) picks.push_back ({ bar * 4, names[i] });
-        const int leftOver = names.size() - (int) picks.size();
-        if (repeat)
-            for (int i = 0; bar < s.bars; ++bar, ++i) picks.push_back ({ bar * 4, names[i % names.size()] });
-        // a chord typed is the whole bar (from where it starts): a chord left halfway through that bar goes (1.24.2)
-        for (size_t i = 0, n = picks.size(); i < n; ++i)
-            for (int b = picks[i].first + 1; b % 4 != 0; ++b)
-                if (s.beatChords.count (b) > 0) picks.push_back ({ b, {} });
+        juce::StringArray said;
+        std::set<int> picked;
+        int at = beat, placed = 0;
+        for (size_t i = 0; at < total && (i < typedChords.size() || repeat); ++i)
+        {
+            const auto& tc = typedChords[i % typedChords.size()];
+            const int length = juce::jmin (tc.beats > 0 ? tc.beats : 4 - at % 4, total - at);
+            picks.push_back ({ at, tc.name });
+            picked.insert (at);
+            for (int b = (at / 4 + 1) * 4; b < at + length; b += 4) { picks.push_back ({ b, tc.name }); picked.insert (b); }   // held over a bar line
+            if (i < typedChords.size())
+            {
+                said.add (length % 4 == 0 && at % 4 == 0 ? tc.name : tc.name + " (" + juce::String (length) + (length == 1 ? " beat)" : " beats)"));
+                ++placed;
+            }
+            at += length;
+        }
+        const int leftOver = (int) typedChords.size() - placed;
+        // what you typed is the whole of those beats: a chord that was halfway through one of them goes
+        for (auto& [b, name] : s.beatChords)
+            if (b > beat && b < at && picked.count (b) == 0) picks.push_back ({ b, {} });
         pickChordsAt (picks);
-        status = names.joinIntoString (" ") + " in the " + s.name + " from bar " + juce::String (beat / 4 + 1)
+        status = said.joinIntoString (" ") + " in the " + s.name + " from bar " + juce::String (beat / 4 + 1)
                  + (repeat ? ", repeated to its end" : juce::String())
                  + (leftOver > 0 ? " (" + juce::String (leftOver) + " more than its bars: left out)" : juce::String()) + ".";
         repaint();

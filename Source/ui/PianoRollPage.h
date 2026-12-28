@@ -112,7 +112,8 @@ namespace ss::ui
         void pickChordsAt (const std::vector<std::pair<int, juce::String>>& beatsAndChords);   // a few at once (one UNDO)
         void resetChords();                                  // Start over: Song Savant's chords back (your notes follow)
         void clearChordsAndNotes();                          // Start over: that, and this part's notes here gone too
-        // "Type a chord...": the box opens; what's typed goes in from `beat` (one bar each, from the next bar's start),
+        // "Type a chord...": the box opens; what's typed goes in from `beat` (one bar each, from the next bar's start, or
+        // the beats it says: chordsWithBeats),
         // repeated to the section's end when `repeat`. The answer: empty when it went in, or what's wrong.
         void showTypeChords (int beat);
         juce::String putTypedChords (int beat, const juce::String& typed, bool repeat);

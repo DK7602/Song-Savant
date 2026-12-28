@@ -885,6 +885,24 @@ namespace
             ss::chordsFromTyped ("Am F Hm7 G", bad);
             check (prog.joinIntoString (" ") == "Fm9 Bb13 Ebmaj9 Cm9" && bars.joinIntoString (" ") == "Am F C G" && notKnown.isEmpty() && bad == "Hm7",
                    "a progression typed in: Fm9 Bb13 Ebmaj9 Cm9; Am | F | C - G; and the word it can't read (Hm7)");
+            {
+                // a few chords in a bar (1.24.3): their beats in brackets, or bar lines
+                auto beats = [] (const juce::String& typed)
+                {
+                    juce::String bad2;
+                    juce::StringArray out;
+                    for (auto& tc : ss::chordsWithBeats (typed, bad2)) out.add (tc.name + ":" + juce::String (tc.beats));
+                    return bad2.isNotEmpty() ? "?" + bad2 : out.joinIntoString (" ");
+                };
+                const auto owner = beats ("Fm9, Bb13, Ebmaj9, Cm9 (1 beat), Dm7b5 (1 beat). Bb7 (2 beats)");
+                const auto bars = beats ("Fm9 | Bb13 | Ebmaj9 | Cm9 Dm7b5 Bb7");
+                const auto slash = beats ("| Cm9 / Dm7b5 Bb7 |");
+                const auto two = beats ("Am | F C | G");
+                const auto onto = beats ("Cm9(2) G7(2)");
+                check (owner == "Fm9:0 Bb13:0 Ebmaj9:0 Cm9:1 Dm7b5:1 Bb7:2" && bars == "Fm9:0 Bb13:0 Ebmaj9:0 Cm9:1 Dm7b5:1 Bb7:0"
+                           && slash == "Cm9:2 Dm7b5:1 Bb7:0" && two == "Am:0 F:2 C:0 G:0" && onto == "Cm9:2 G7:2",
+                       "chords with their beats: " + owner + " / " + bars + " / " + slash + " / " + two + " / " + onto);
+            }
             const auto r1 = ss::chordFromRoman (juce::String::fromUTF8 ("vii\xc3\xb8" "7"), 0, false, false);
             const auto r2 = ss::chordFromRoman ("ii9", 0, false, false);
             check (r1 && r1->name == "Bm7b5" && r2 && r2->name == "Dm9", "numerals: vii(half-dim)7 in C = Bm7b5, ii9 = Dm9");
@@ -4546,6 +4564,16 @@ namespace
                             check (midThere && hook.beatChords.count (10) == 0 && hook.chords[2] == "Ebmaj9" && hook.chords[3] == "Cm9" && noSharps,
                                    "chords typed over a bar with a chord halfway through it: that one goes, in the order typed, "
                                    "and nothing is renamed with sharps (" + hook.chords.joinIntoString (" ") + ")");
+                            // the owner's last bar: Cm9 for a beat, Dm7b5 for a beat, Bb7 for two
+                            roll.showTypeChords (16);
+                            tp.box.setText ("Fm9, Bb13, Ebmaj9, Cm9 (1 beat), Dm7b5 (1 beat). Bb7 (2 beats)", false);
+                            tp.finish (true);
+                            const auto& hook2 = proc.song.arrangement.sections[2];
+                            const auto byBeat = ss::chordsByBeat (proc.song.partsPlan(), hook2);
+                            const bool lastBar = ! tp.isOpen() && byBeat.size() == 32 && byBeat[16].name == "Fm9" && byBeat[20].name == "Bb13"
+                                                 && byBeat[24].name == "Ebmaj9" && byBeat[28].name == "Cm9" && byBeat[29].name == "Dm7b5"
+                                                 && byBeat[30].name == "Bb7" && byBeat[31].name == "Bb7";
+                            check (lastBar, "typed with beats: bar 8 is Cm9 (beat 1), Dm7b5 (beat 2), Bb7 (beats 3 and 4)");
                             check (typeOpen && refused && asTyped && fm9 && bb13 && ebmaj9,
                                    "TYPE A CHORD: Cxyz is refused and nothing changes; Fm9 Bb13 EbMaj9 Cm9 goes in one bar each, repeated, and "
                                    "plays its 9ths and 13ths (" + juce::String ((int) typeOpen) + juce::String ((int) refused) + juce::String ((int) asTyped)

@@ -498,19 +498,20 @@ namespace ss::ui
         g.setFont (sans (12.5f, true));
         g.drawText (title, in.removeFromTop (26.0f), juce::Justification::centredLeft, true);
         in.removeFromTop (44.0f);                                     // (the box)
-        auto hint = in.removeFromTop (40.0f);
+        auto hint = in.removeFromTop (54.0f);
         if (problem.isNotEmpty())
         {
             g.setColour (p.bad);
             g.setFont (sans (12.0f, true));
-            g.drawFittedText (problem, hint.toNearestInt(), juce::Justification::centredLeft, 2);
+            g.drawFittedText (problem, hint.toNearestInt(), juce::Justification::centredLeft, 3);
         }
         else
         {
             g.setColour (p.muted);
             g.setFont (sans (11.5f));
-            g.drawFittedText ("One chord, or a few with spaces between them (one bar each). Like Am, F#m7, Bbmaj7, Fm9, Eb13, "
-                              "Csus4, Bdim7, Am7b5, G/B.", hint.toNearestInt(), juce::Justification::centredLeft, 2);
+            g.drawFittedText ("One chord, or a few with spaces between them: one bar each (Am F#m7 Bbmaj7 G/B). Two or more in a "
+                              "bar: put each one's beats in brackets, Cm9 (1) Dm7b5 (1) Bb7 (2), or bar lines between bars, "
+                              "Fm9 | Bb13 | Cm9 Dm7b5 Bb7.", hint.toNearestInt(), juce::Justification::centredLeft, 3);
         }
     }
 
@@ -519,7 +520,7 @@ namespace ss::ui
         auto r = getLocalBounds().reduced (16, 8);
         r.removeFromTop (28);
         box.setBounds (r.removeFromTop (40));
-        r.removeFromTop (44);
+        r.removeFromTop (58);
         auto bottom = r.removeFromTop (36);
         putBtn.setBounds (bottom.removeFromRight (96));
         bottom.removeFromRight (8);
