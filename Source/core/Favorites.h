@@ -12,6 +12,7 @@
 #pragma once
 
 #include "Catalog.h"
+#include "Music.h"
 
 namespace ss
 {
@@ -46,6 +47,7 @@ namespace ss
             juce::String style;                       // "Trap / Drill", "Modern Country"
             juce::String description;
             int key = -1;                             // 0..23
+            KeySpelling keySpelling = KeySpelling::usual;
             double bpm = 0.0;
             int sections = 0, bars = 0;
             bool blank = false;                       // a blank song (your own sections and notes)

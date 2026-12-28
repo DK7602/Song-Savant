@@ -888,8 +888,8 @@ namespace
             const auto r1 = ss::chordFromRoman (juce::String::fromUTF8 ("vii\xc3\xb8" "7"), 0, false, false);
             const auto r2 = ss::chordFromRoman ("ii9", 0, false, false);
             check (r1 && r1->name == "Bm7b5" && r2 && r2->name == "Dm9", "numerals: vii(half-dim)7 in C = Bm7b5, ii9 = Dm9");
-            const auto heard = ss::chordFromNotes ({ 46, 50, 56, 60, 67 }, true);          // Bb D Ab C G: Bb13 without its 5th
-            const auto heard2 = ss::chordFromNotes ({ 41, 44, 48, 51, 55 }, true);         // F Ab C Eb G
+            const auto heard = ss::chordFromNotes ({ 46, 50, 56, 60, 67 }, 5);             // Bb D Ab C G in F major: Bb13 without its 5th
+            const auto heard2 = ss::chordFromNotes ({ 41, 44, 48, 51, 55 }, 5);            // F Ab C Eb G
             check (heard && heard->name == "Bb13" && heard2 && heard2->name == "Fm9", "the strip names the chords you play: Bb13 (no 5th), Fm9");
         }
 
@@ -2542,7 +2542,7 @@ namespace
 
         // chords pasted get their names on the strip; a paste at the playhead
         {
-            auto name = [] (std::vector<int> p) { const auto c = ss::chordFromNotes (p, false); return c.has_value() ? c->name : juce::String ("-"); };
+            auto name = [] (std::vector<int> p) { const auto c = ss::chordFromNotes (p, 0); return c.has_value() ? c->name : juce::String ("-"); };
             check (name ({ 48, 52, 55 }) == "C" && name ({ 52, 55, 60 }) == "C" && name ({ 55, 59, 62, 65 }) == "G7" && name ({ 57, 60, 64, 67, 71 }) == "Am9"
                        && name ({ 53, 57, 60 }) == "F" && name ({ 60, 67 }) == "-" && name ({ 55, 59, 62 }) == "G"
                        && name ({ 48, 52, 55, 77 }) == "C" && name ({ 48, 52, 55, 66, 74 }) == "Cadd9",
@@ -3140,6 +3140,63 @@ namespace
         check (ss::parseKey ("Am") == 21 && ss::parseKey ("F# major") == 6 && ss::parseKey ("in Bb") == 10 && ss::parseKey ("key of A") == 9
                && ss::parseKey ("C minor") == 12 && ss::parseKey ("in a hurry") == -1 && ss::parseKey ("Db major") == 1, "reading keys");
         check (ss::keyName (21) == "A Minor" && ss::keyName (-1) == "no key", "key names");
+
+        // a key keeps the name you gave it (1.24.2): "Db" stays Db, "C#" stays C#
+        {
+            using ss::KeySpelling;
+            KeySpelling a {}, b2 {}, c {}, d {}, e {}, f {};
+            const bool read = ss::parseKey ("in Db major", &a) == 1 && a == KeySpelling::flats
+                           && ss::parseKey ("C# major", &b2) == 1 && b2 == KeySpelling::sharps
+                           && ss::parseKey ("G# minor", &c) == 20 && c == KeySpelling::sharps
+                           && ss::parseKey ("Abm", &d) == 20 && d == KeySpelling::flats
+                           && ss::parseKey ("key of E", &e) == 4 && e == KeySpelling::usual
+                           && ss::parseKey ("in G flat", &f) == 6 && f == KeySpelling::flats;
+            check (read, "reading a key keeps how it's spelled: Db (flats), C# (sharps), G#m, Abm, E (one name), G flat");
+            check (ss::keyName (1, KeySpelling::flats) == "Db Major" && ss::keyName (1, KeySpelling::sharps) == "C# Major"
+                       && ss::keyName (15, KeySpelling::sharps) == "D# Minor" && ss::keyName (6, KeySpelling::flats) == "Gb Major"
+                       && ss::keyName (9, KeySpelling::flats) == "A Major",
+                   "key names as spelled: Db / C# Major, D# Minor, Gb Major (a white note's key has one name)");
+            check (ss::keyName (1) == "Db Major" && ss::keyName (6) == "F# Major" && ss::keyName (13) == "C# Minor" && ss::keyName (15) == "Eb Minor"
+                       && ss::keyName (20) == "G# Minor" && ss::keyName (10) == "Bb Major",
+                   "the usual names, when you didn't say: Db and F# Major, C#, Eb and G# Minor, Bb Major");
+
+            const auto planOf = [] (const char* words) { return ss::planParts (ss::readBrief (words)); };
+            const auto dFlat = planOf ("pop in Db major"), cSharp = planOf ("pop in C# major"), gFlat = planOf ("pop in Gb major"),
+                       dSharp = planOf ("trap in D# minor"), eFlat = planOf ("trap in Eb minor");
+            auto roots = [] (const ss::PartsPlan& p)
+            {
+                juce::StringArray out;
+                for (auto& ch : p.chords)      // (the root's name: a chord's kind can have a b in it, m7b5)
+                    out.addIfNotAlreadyThere (ch.name.substring (0, ch.name.length() > 1 && (ch.name[1] == '#' || ch.name[1] == 'b') ? 2 : 1));
+                return out.joinIntoString (" ");
+            };
+            check (dFlat.keyText() == "Db Major" && cSharp.keyText() == "C# Major" && gFlat.keyText() == "Gb Major"
+                       && dSharp.keyText() == "D# Minor" && eFlat.keyText() == "Eb Minor",
+                   "a song typed in Db, C#, Gb, D#m, Ebm shows that name");
+            check (! roots (dFlat).contains ("#") && ! roots (cSharp).contains ("b") && ! roots (gFlat).contains ("#")
+                       && ! roots (dSharp).contains ("b") && ! roots (eFlat).contains ("#"),
+                   "and its chords are spelled the same way: " + roots (dFlat) + " / " + roots (cSharp) + " / " + roots (dSharp) + " / " + roots (eFlat));
+
+            // a note from outside the key, the way musicians write it there
+            check (ss::noteNameInKey (10, 0) == "Bb" && ss::noteNameInKey (3, 0) == "Eb" && ss::noteNameInKey (8, 0) == "Ab"
+                       && ss::noteNameInKey (1, 0) == "Db" && ss::noteNameInKey (6, 0) == "F#" && ss::noteNameInKey (5, 7) == "F"
+                       && ss::noteNameInKey (1, 14) == "C#" && ss::noteNameInKey (8, 21) == "G#" && ss::noteNameInKey (10, 21) == "Bb"
+                       && ss::noteNameInKey (6, 5) == "Gb" && ss::noteNameInKey (1, 2) == "C#",
+                   "outside the key: Bb Eb Ab Db and F# in C major; C# in D minor, G# and Bb in A minor; inside it, the key's own (Gb in F, C# in D)");
+            const auto bFlat = ss::chordFromNotes ({ 46, 50, 53 }, 0), cSharpDim = ss::chordFromNotes ({ 49, 52, 55 }, 14),
+                       aFlat = ss::chordFromNotes ({ 44, 48, 51 }, 7);
+            check (bFlat && bFlat->name == "Bb" && cSharpDim && cSharpDim->name == "C#dim" && aFlat && aFlat->name == "Ab",
+                   "a chord you play outside the key: Bb in C major (not A#), C#dim in D minor (not Dbdim), Ab in G major");
+            const auto r1 = ss::chordFromRoman ("bVII", 0, false, false), r2 = ss::chordFromRoman (juce::String::fromUTF8 ("#iv\xc2\xb0"), 5, false, true);
+            check (r1 && r1->name == "Bb" && r2 && r2->name == "Bdim", "numerals: bVII in C is Bb, #iv dim in F is Bdim");
+
+            ss::SongSession song, back;
+            song.form.key = 6;
+            song.form.keySpelling = KeySpelling::flats;
+            back.fromXml (*song.toXml());
+            check (back.form.key == 6 && back.form.keySpelling == KeySpelling::flats && back.partsPlan().keyText() == "Gb Major",
+                   "a song picked in Gb Major opens in Gb Major");
+        }
 
         auto b = ss::readBrief ("Modern country like Morgan Wallen, warm, 120 BPM in A minor");
         bool wallen = false;

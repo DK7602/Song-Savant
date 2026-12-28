@@ -10,7 +10,7 @@ namespace ss
         std::optional<Genre> g;
         if (form.genre >= 0 && form.genre < numGenres) g = (Genre) form.genre;
         auto b = readBrief (form.description, g, form.styleId);
-        if (form.key >= 0) b.key = form.key;
+        if (form.key >= 0) { b.key = form.key; b.keySpelling = form.keySpelling; }
         if (form.bpm > 0) b.bpm = form.bpm;
         else if (hostBpm > 0) b.bpm = hostBpm;          // inside a DAW: its tempo, unless the BPM box says otherwise
         return b;
@@ -293,7 +293,6 @@ namespace ss
     {
         if (section < 0 || section >= (int) arrangement.sections.size()) return false;
         const auto plan = partsPlan();
-        const bool flats = keyUsesFlats (plan.key);
         // the least sure first, so a chords part has the last word
         auto rank = [] (PartType t) { return t == PartType::chords ? 3 : t == PartType::pad ? 2 : 1; };
         std::vector<const ArrangementPart*> order;
@@ -325,7 +324,7 @@ namespace ss
                 if (std::abs (start - beat) > 0.02) continue;
                 const auto byBeat = chordsByBeat (plan, arrangement.sections[(size_t) section]);
                 if (beat < 0 || beat >= (int) byBeat.size()) continue;
-                if (const auto c = chordFromNotes (pitches, flats); c.has_value() && ! same (*c, byBeat[(size_t) beat]))
+                if (const auto c = chordFromNotes (pitches, plan.key, plan.spelling); c.has_value() && ! same (*c, byBeat[(size_t) beat]))
                 {
                     setBeatChord (arrangement, plan, section, beat, c->name);
                     changed = true;
@@ -390,6 +389,7 @@ namespace ss
         x->setAttribute ("genre", form.genre);
         x->setAttribute ("style", form.styleId);
         x->setAttribute ("key", form.key);
+        if (form.keySpelling != KeySpelling::usual) x->setAttribute ("keySpelling", (int) form.keySpelling);
         x->setAttribute ("bpm", form.bpm);
         x->setAttribute ("fromSong", form.fromSong);
         x->setAttribute ("chords", form.chords.joinIntoString (" "));
@@ -455,6 +455,7 @@ namespace ss
         form.genre = juce::jlimit (-1, numGenres - 1, x.getIntAttribute ("genre", -1));
         form.styleId = x.getStringAttribute ("style");
         form.key = juce::jlimit (-1, 23, x.getIntAttribute ("key", -1));
+        form.keySpelling = spellingFrom (x.getIntAttribute ("keySpelling", 0));
         form.bpm = juce::jlimit (0.0, 300.0, x.getDoubleAttribute ("bpm", 0.0));
         form.fromSong = x.getStringAttribute ("fromSong");
         form.chords = juce::StringArray::fromTokens (x.getStringAttribute ("chords"), " ", "");

@@ -11,6 +11,24 @@
 
 namespace ss::ui
 {
+    namespace
+    {
+        // The key menu's items (1.24.2): a key on a black note is there twice, once with each name (C# Major, Db Major)
+        int keyItemId (int key, KeySpelling spelling)
+        {
+            if (key < 0 || key > 23) return 1;
+            if (! keyHasTwoNames (key)) return key + 2;
+            const bool flat = spelling == KeySpelling::usual ? keyUsesFlats (key) : spelling == KeySpelling::flats;
+            return (flat ? 200 : 100) + key;
+        }
+
+        int keyFromItem (int id, KeySpelling& spelling)
+        {
+            spelling = id >= 200 ? KeySpelling::flats : id >= 100 ? KeySpelling::sharps : KeySpelling::usual;
+            return id >= 200 ? id - 200 : id >= 100 ? id - 100 : id >= 2 ? id - 2 : -1;
+        }
+    }
+
     //==============================================================================
     void PartCard::show (const PaletteSlot* s, const Sound* snd, bool sel, const juce::String& info)
     {
@@ -350,7 +368,16 @@ namespace ss::ui
         addAndMakeVisible (styleBox);
 
         keyBox.addItem ("Key: from my words", 1);
-        for (int k = 0; k < 24; ++k) keyBox.addItem (keyName (k), k + 2);
+        for (int k = 0; k < 24; ++k)
+        {
+            if (k == 0 || k == 12) keyBox.addSectionHeading (k == 0 ? "Major" : "Minor");
+            if (! keyHasTwoNames (k)) keyBox.addItem (keyName (k), k + 2);
+            else
+            {
+                keyBox.addItem (keyName (k, KeySpelling::sharps), keyItemId (k, KeySpelling::sharps));
+                keyBox.addItem (keyName (k, KeySpelling::flats), keyItemId (k, KeySpelling::flats));
+            }
+        }
         addAndMakeVisible (keyBox);
 
         bpmBox.setTextToShowWhenEmpty ("BPM", pal().dim);
@@ -456,7 +483,7 @@ namespace ss::ui
         describeBox.setText (f.description, false);
         genreBox.setSelectedId (f.genre >= 0 ? f.genre + 2 : 1, juce::dontSendNotification);
         fillStyles (f.genre);
-        keyBox.setSelectedId (f.key >= 0 ? f.key + 2 : 1, juce::dontSendNotification);
+        keyBox.setSelectedId (keyItemId (f.key, f.keySpelling), juce::dontSendNotification);
         bpmBox.setText (f.bpm > 0 ? juce::String (juce::roundToInt (f.bpm)) : juce::String(), false);
         repaint();
     }
@@ -489,7 +516,7 @@ namespace ss::ui
         if (f.genre >= 0 && styleBox.getSelectedId() > 1)
             for (auto* s : stylesFor ((Genre) f.genre))
                 if (s->name == styleBox.getText()) f.styleId = s->id;
-        f.key = keyBox.getSelectedId() - 2;
+        f.key = keyFromItem (keyBox.getSelectedId(), f.keySpelling);
         f.bpm = bpmBox.getText().getIntValue();
     }
 
@@ -641,7 +668,7 @@ namespace ss::ui
             }
             if (r > (int) songs.size()) return;
             const auto& s = songs[(size_t) r - 1];
-            if (s.key >= 0) keyBox.setSelectedId (s.key + 2, juce::dontSendNotification);
+            if (s.key >= 0) keyBox.setSelectedId (keyItemId (s.key, KeySpelling::usual), juce::dontSendNotification);
             if (s.bpm > 0) bpmBox.setText (juce::String (juce::roundToInt (s.bpm)), false);
             proc.song.form.fromSong = s.name;
             proc.song.form.chords = s.chords;      // the starter parts follow the song's chords
@@ -681,7 +708,7 @@ namespace ss::ui
         const int bars = starterBars (plan, proc.song.arrangement, &proc.song.patterns, all);
         const auto what = card >= 0 ? pal->slots[(size_t) card].part.role : juce::String ("Starter parts");
         const auto file = paths::tempDir().getChildFile ("Starter Parts")
-                              .getChildFile (juce::File::createLegalFileName (what + " - " + keyName (plan.key) + " " + juce::String (juce::roundToInt (plan.bpm)) + " BPM.mid"));
+                              .getChildFile (juce::File::createLegalFileName (what + " - " + plan.keyText() + " " + juce::String (juce::roundToInt (plan.bpm)) + " BPM.mid"));
         return writeMidiFile (plan, parts, file, {}, bars) ? file : juce::File();
     }
 
@@ -936,7 +963,7 @@ namespace ss::ui
                     bits.add (t);
                 }
                 else if (b.bpm > 0 && ! bits.contains (juce::String (juce::roundToInt (b.bpm)) + " BPM")) bits.add (juce::String (juce::roundToInt (b.bpm)) + " BPM");
-                if (b.key >= 0 && ! bits.contains (keyName (b.key))) bits.add (keyName (b.key));
+                if (b.key >= 0 && ! bits.contains (keyName (b.key, b.keySpelling))) bits.add (keyName (b.key, b.keySpelling));
                 u = "Your song: " + bits.joinIntoString ("  |  ");
             }
             else u = "Name a genre, a feeling, an artist or a song. Song Savant picks sounds you already own.";
@@ -964,7 +991,7 @@ namespace ss::ui
             auto top = barHint.withTrimmedBottom (barHint.getHeight() * 0.5f);
             g.setColour (p.gold);
             g.setFont (sans (13.0f, true));
-            g.drawText ("STARTER PARTS IN " + keyName (plan.key).toUpperCase(), top, juce::Justification::bottomRight, true);
+            g.drawText ("STARTER PARTS IN " + plan.keyText().toUpperCase(), top, juce::Justification::bottomRight, true);
             g.setColour (p.dim);
             g.setFont (sans (12.0f));
             juce::String sub = (plan.keyGiven ? juce::String() : "Key picked for you. ") + juce::String ("Drag a card's MIDI tag for one part.");

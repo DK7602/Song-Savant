@@ -615,12 +615,27 @@ namespace ss
         return (flats ? flatNames : sharps)[mod12 (pc)];
     }
 
-    bool keyUsesFlats (int key)
+    bool keyUsesFlats (int key, KeySpelling spelling)
     {
-        // F, Bb, Eb, Ab, Db, Gb major, and D, G, C, F, Bb, Eb minor
+        if (key < 0 || key > 23) return false;
+        // a key on a black note: as you spelled it (Gb Major: flats, D# Minor: sharps)
+        if (keyHasTwoNames (key) && spelling != KeySpelling::usual) return spelling == KeySpelling::flats;
+        // F, Bb, Eb, Ab, Db major, and D, G, C, F, Bb, Eb minor (the usual names; F# major, C# and G# minor: sharps)
         const int pc = key % 12;
-        if (key < 12) return pc == 5 || pc == 10 || pc == 3 || pc == 8 || pc == 1 || pc == 6;
+        if (key < 12) return pc == 5 || pc == 10 || pc == 3 || pc == 8 || pc == 1;
         return pc == 2 || pc == 7 || pc == 0 || pc == 5 || pc == 10 || pc == 3;
+    }
+
+    juce::String noteNameInKey (int pitchClass, int key, KeySpelling spelling)
+    {
+        const int pc = mod12 (pitchClass);
+        if (key < 0 || key > 23) return pitchName (pc, false);
+        const bool minor = key >= 12;
+        const int degree = mod12 (pc - key % 12);
+        const auto* scale = minor ? minorScale : majorScale;
+        if (std::find (scale, scale + 7, degree) != scale + 7) return pitchName (pc, keyUsesFlats (key, spelling));
+        // from outside the key: major's b2, b3, b6, b7 flat and its #4 sharp; minor's b2 flat and its raised 3rd, 4th, 6th, 7th sharp
+        return pitchName (pc, minor ? degree == 1 : degree != 6);
     }
 
     namespace
@@ -734,7 +749,7 @@ namespace ss
             c.root = mod12 (tonic + (minorMode ? minorScale[deg] : majorScale[deg]) + accidental);
             juce::String shown;
             c.intervals = intervalsFor (lower, s.substring (r.length()), shown);
-            c.name = pitchName (c.root, flats || accidental < 0) + shown;
+            c.name = pitchName (c.root, accidental < 0 || (flats && accidental == 0)) + shown;     // bVII: flat, #iv: sharp
             return c;
         }
         return {};
@@ -750,7 +765,7 @@ namespace ss
         return names.joinIntoString (" - ");
     }
 
-    juce::String progressionInKey (const juce::StringArray& prog, int key)
+    juce::String progressionInKey (const juce::StringArray& prog, int key, KeySpelling spelling)
     {
         if (prog.isEmpty()) return {};
         auto first = prog[0];
@@ -761,7 +776,7 @@ namespace ss
         if (! progMinor && key >= 12) tonic = mod12 (tonic + 3);
         juce::StringArray names;
         for (auto& n : prog)
-            if (auto c = chordFromRoman (n, tonic, progMinor, keyUsesFlats (key))) names.add (c->name);
+            if (auto c = chordFromRoman (n, tonic, progMinor, keyUsesFlats (key, spelling))) names.add (c->name);
         return names.joinIntoString (" - ");
     }
 
@@ -802,8 +817,8 @@ namespace ss
         if (! progMinor && p.minor()) tonic = mod12 (tonic + 3);
         for (int bar = 0; bar < bars; ++bar)
         {
-            auto c = chordFromRoman (prog[bar % prog.size()], tonic, progMinor, keyUsesFlats (p.key));
-            out.push_back (c ? *c : Chord { tonic, { 0, 4, 7 }, pitchName (tonic, keyUsesFlats (p.key)) });
+            auto c = chordFromRoman (prog[bar % prog.size()], tonic, progMinor, p.flats());
+            out.push_back (c ? *c : Chord { tonic, { 0, 4, 7 }, pitchName (tonic, p.flats()) });
         }
         return out;
     }
@@ -821,14 +836,14 @@ namespace ss
 
         // the key: the song's, or the one the style's progressions suit
         p.keyGiven = brief.key >= 0;
-        if (p.keyGiven) p.key = brief.key;
+        if (p.keyGiven) { p.key = brief.key; p.spelling = brief.keySpelling; }
         else
         {
             int minors = 0;
             for (auto& prog : p.guide.progressions) if (isMinorProgression (prog)) ++minors;
             p.key = minors * 2 >= (int) p.guide.progressions.size() ? 21 : 0;     // A minor or C major
         }
-        const bool flats = keyUsesFlats (p.key);
+        const bool flats = p.flats();
 
         // the chords: from the Key Compass song when there is one
         for (auto& name : songChords)
@@ -1016,7 +1031,7 @@ namespace ss
                 const auto& m = p.guide.melodyStyle;
                 juce::String how = m == "bells" ? "a bell melody" : m == "riff" ? "a riff" : m == "fills" ? "fills between the vocal lines"
                                  : m == "swells" ? "long, soaring notes" : m == "arp" ? "an arpeggio" : "a hook";
-                return bars + ": " + how + " in " + keyName (p.key);
+                return bars + ": " + how + " in " + p.keyText();
             }
             case PartType::none: break;
         }

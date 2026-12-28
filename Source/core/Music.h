@@ -53,9 +53,16 @@ namespace ss
     // " lower case words " with letters, digits, & and # kept and everything else a space
     juce::String normaliseText (const juce::String&);
 
-    // 0..11 = C..B major, 12..23 = C..B minor; -1 if none. "A minor", "Am", "F# maj", "in Bb", "key of E"
-    int parseKey (const juce::String&);
-    juce::String keyName (int key);                       // "A Minor", "no key"
+    // How a key on a black note is spelled (1.24.2): the usual name (Db Major, F# Major, Eb Minor, G# Minor...), or the one
+    // you typed or picked (C# Major, Gb Major, D# Minor, Ab Minor). Keys on a white note have one name either way.
+    enum class KeySpelling { usual = 0, sharps = 1, flats = 2 };
+
+    // 0..11 = C..B major, 12..23 = C..B minor; -1 if none. "A minor", "Am", "F# maj", "in Bb", "key of E".
+    // `spelled` (when given): how it was written (sharps for "C# major", flats for "Db major", usual for "in E").
+    int parseKey (const juce::String&, KeySpelling* spelled = nullptr);
+    juce::String keyName (int key, KeySpelling = KeySpelling::usual);     // "A Minor", "Db Major", "no key"
+    bool keyHasTwoNames (int key);                        // on a black note: C#/Db, D#/Eb, F#/Gb, G#/Ab, A#/Bb
+    KeySpelling spellingFrom (int value);                 // from a saved number (0 usual, 1 sharps, 2 flats)
 
     // What a description says about the song
     struct SongBrief
@@ -67,6 +74,7 @@ namespace ss
         int era = -1;
         double bpm = 0;
         int key = -1;
+        KeySpelling keySpelling = KeySpelling::usual;     // how the words spelled it ("in Db": flats)
         std::vector<int> references;                      // into allReferences()
         juce::StringArray sound;                          // describing words: warm, dark, airy, uplifting...
         juce::StringArray understood;                     // what it acted on, to show you

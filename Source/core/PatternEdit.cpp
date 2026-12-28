@@ -1069,7 +1069,7 @@ namespace ss
         return near < 0 ? -1 : nearestWithPc (pc, near);
     }
 
-    std::optional<Chord> chordFromNotes (const std::vector<int>& pitches, bool flats)
+    std::optional<Chord> chordFromNotes (const std::vector<int>& pitches, int key, KeySpelling spelling)
     {
         std::vector<int> pcs;
         int bass = 1000;
@@ -1096,7 +1096,7 @@ namespace ss
         {
             for (int root = 0; root < 12; ++root)
             {
-                auto c = chordFromName (pitchName (root, flats) + suffix);
+                auto c = chordFromName (noteNameInKey (root, key, spelling) + suffix);
                 if (! c.has_value()) continue;
                 auto cp = c->pitchClasses();
                 std::sort (cp.begin(), cp.end());
@@ -1117,7 +1117,7 @@ namespace ss
         {
             for (int root = 0; root < 12; ++root)
             {
-                auto c = chordFromName (pitchName (root, flats) + suffix);
+                auto c = chordFromName (noteNameInKey (root, key, spelling) + suffix);
                 if (! c.has_value()) continue;
                 const auto cp = c->pitchClasses();
                 int match = 0, missing = 0;

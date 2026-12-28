@@ -54,7 +54,7 @@ namespace ss
         o->setProperty ("era", b.era);
         // the key and tempo the starter parts are in (when no key was given, the one Song Savant picked for them)
         o->setProperty ("key", plan.key);
-        o->setProperty ("keyName", keyName (plan.key));
+        o->setProperty ("keyName", plan.keyText());
         o->setProperty ("bpm", juce::roundToInt (plan.bpm));
         juce::Array<juce::var> sections;
         for (auto& s : song.arrangement.sections)

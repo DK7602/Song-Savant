@@ -48,7 +48,7 @@ namespace ss::ui
             g.drawText (s.name, in.removeFromTop (in.getHeight() * 0.55f), juce::Justification::bottomLeft, true);
             juce::StringArray bits;
             if (s.style.isNotEmpty()) bits.add (s.style);
-            if (s.key >= 0) bits.add (keyName (s.key));
+            if (s.key >= 0) bits.add (keyName (s.key, s.keySpelling));
             if (s.bpm > 0.0) bits.add (juce::String (juce::roundToInt (s.bpm)) + " BPM");
             if (s.sections > 0) bits.add (juce::String (s.sections) + (s.sections == 1 ? " section, " : " sections, ") + juce::String (s.bars) + " bars");
             g.setColour (p.muted);

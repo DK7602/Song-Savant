@@ -301,7 +301,7 @@ namespace ss::coach
             {
                 const bool minor = g.plan.minor();
                 if (minor == wantsMinor)
-                    good (r, Area::tempoKey, keyName (g.plan.key) + ": " + (minor ? "a minor" : "a major") + " key, the way " + g.styleName() + " usually goes.");
+                    good (r, Area::tempoKey, g.plan.keyText() + ": " + (minor ? "a minor" : "a major") + " key, the way " + g.styleName() + " usually goes.");
                 else
                 {
                     const int relative = minor ? (g.plan.tonic() + 3) % 12 : 12 + (g.plan.tonic() + 9) % 12;
@@ -311,8 +311,8 @@ namespace ss::coach
                     t.priority = 30;
                     t.title = juce::String ("A ") + (minor ? "minor" : "major") + " key for " + g.styleName();
                     t.why = g.styleName() + " is " + (wantsMinor ? "mostly in minor keys (darker)" : "mostly in major keys (brighter)") + "; yours is in "
-                            + keyName (g.plan.key) + ". That can be the point of the song.";
-                    t.tryThis = "If you want the usual colour, try " + keyName (relative) + " (the same notes, a different home) on the SONG page.";
+                            + g.plan.keyText() + ". That can be the point of the song.";
+                    t.tryThis = "If you want the usual colour, try " + keyName (relative, g.plan.spelling) + " (the same notes, a different home) on the SONG page.";
                     add (r, t);
                 }
             }
@@ -611,7 +611,7 @@ namespace ss::coach
                     t.priority = 35;
                     t.section = i;
                     t.title = chords[(size_t) bar].name + " is outside the key (" + sec.name + ", bar " + juce::String (bar + 1) + ")";
-                    t.why = chords[(size_t) bar].name + " isn't in " + keyName (key) + ", so it sounds surprising. That can be the point.";
+                    t.why = chords[(size_t) bar].name + " isn't in " + g.plan.keyText() + ", so it sounds surprising. That can be the point.";
                     t.tryThis = instead.isNotEmpty() && instead != chords[(size_t) bar].name
                                   ? "If it sounds wrong, Song Savant's chord there is " + instead + "."
                                   : juce::String ("If it sounds wrong, pick a chord from the key there (click it along the top of the piano roll).");
@@ -723,7 +723,7 @@ namespace ss::coach
                             t.section = i;
                             t.role = part.role;
                             t.title = "Notes outside the key: " + label;
-                            t.why = juce::String (outside) + " of its " + juce::String ((int) p.notes.size()) + " notes aren't in " + keyName (key)
+                            t.why = juce::String (outside) + " of its " + juce::String ((int) p.notes.size()) + " notes aren't in " + g.plan.keyText()
                                     + ". A few passing ones add colour; many can sound like wrong notes.";
                             t.tryThis = "Move them a half step into the key, or keep the ones you like.";
                             t.fixLabel = "MOVE INTO THE KEY";
@@ -883,7 +883,7 @@ namespace ss::coach
             juce::String h = genreName (g.brief.genre);
             if (auto* st = g.brief.style(); st != nullptr && ! st->isGeneral()) h << ": " << st->name;
             if (g.brief.era >= 0) h << " (" << eraName (g.brief.era) << ")";
-            h << "  |  " << juce::String (juce::roundToInt (g.plan.bpm)) << " BPM in " << keyName (g.plan.key);
+            h << "  |  " << juce::String (juce::roundToInt (g.plan.bpm)) << " BPM in " << g.plan.keyText();
             if (! g.arr.empty())
                 h << "  |  " << juce::String ((int) g.arr.sections.size()) << (g.arr.sections.size() == 1 ? " section, " : " sections, ")
                   << timeText (sectionSeconds (g.arr.totalBars(), g.plan.bpm));
@@ -932,7 +932,7 @@ namespace ss::coach
 
     bool sameSong (const Snapshot& a, const Snapshot& b)
     {
-        return std::abs (a.form.bpm - b.form.bpm) < 0.001 && a.form.key == b.form.key && a.patterns == b.patterns
+        return std::abs (a.form.bpm - b.form.bpm) < 0.001 && a.form.key == b.form.key && a.form.keySpelling == b.form.keySpelling && a.patterns == b.patterns
                && a.arrangement.toXml()->isEquivalentTo (b.arrangement.toXml().get(), false);
     }
 

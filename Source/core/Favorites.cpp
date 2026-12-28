@@ -174,6 +174,7 @@ namespace ss
                 s.style = x->getStringAttribute ("style");
                 s.description = x->getStringAttribute ("description");
                 s.key = x->getIntAttribute ("key", -1);
+                s.keySpelling = spellingFrom (x->getIntAttribute ("keySpelling", 0));
                 s.bpm = x->getDoubleAttribute ("bpm", 0.0);
                 s.sections = x->getIntAttribute ("sections", 0);
                 s.bars = x->getIntAttribute ("bars", 0);
@@ -290,6 +291,7 @@ namespace ss
             x.setAttribute ("description", song.form.description);
             const auto plan = song.partsPlan();
             x.setAttribute ("key", plan.key);
+            if (plan.spelling != KeySpelling::usual) x.setAttribute ("keySpelling", (int) plan.spelling);
             x.setAttribute ("bpm", plan.bpm);
             x.setAttribute ("sections", (int) song.arrangement.sections.size());
             x.setAttribute ("bars", song.arrangement.totalBars());

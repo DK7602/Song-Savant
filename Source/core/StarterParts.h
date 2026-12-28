@@ -39,11 +39,16 @@ namespace ss
     std::optional<Chord> chordFromRoman (const juce::String& numeral, int tonic, bool minorMode, bool flats);
 
     juce::String pitchName (int pitchClass, bool flats);
-    bool keyUsesFlats (int key);            // key: 0..11 major, 12..23 minor
+    bool keyUsesFlats (int key, KeySpelling = KeySpelling::usual);    // key: 0..11 major, 12..23 minor
+    // A note's name in a key (1.24.2): the key's own notes with its sharps or flats (as it's spelled), and a note from
+    // outside it the way musicians write it there: Db, Eb, Ab and Bb in C major (F# for its raised 4th); in a minor key
+    // its b2 flat and its raised notes sharp (C#, D#, F# and G# in A minor)
+    juce::String noteNameInKey (int pitchClass, int key, KeySpelling = KeySpelling::usual);
 
     struct PartsPlan
     {
         int key = 21;                       // 0..11 = C..B major, 12..23 = C..B minor
+        KeySpelling spelling = KeySpelling::usual;     // how you spelled it (Db or C#): its name and its chords' names
         bool keyGiven = false;              // false when Song Savant picked the key
         double bpm = 120;
         int bars = 8;
@@ -54,12 +59,15 @@ namespace ss
 
         int tonic() const                   { return key % 12; }
         bool minor() const                  { return key >= 12; }
+        bool flats() const                  { return keyUsesFlats (key, spelling); }
+        juce::String keyText() const        { return keyName (key, spelling); }     // "Db Major"
+        juce::String noteName (int pc) const { return noteNameInKey (pc, key, spelling); }
         juce::String chordLine() const;     // "Am - F - C - G"
     };
 
     // A progression's chords in a key: { "i", "VI", "III", "VII" } in A minor = "Am - F - C - G" (a minor progression
     // in a major key is played from the relative minor, and the other way round)
-    juce::String progressionInKey (const juce::StringArray& numerals, int key);
+    juce::String progressionInKey (const juce::StringArray& numerals, int key, KeySpelling = KeySpelling::usual);
 
     // The chords for one of the style's progressions (0 = the plan's main one, 1 = the next...), one per bar
     std::vector<Chord> progressionChords (const PartsPlan&, int index, int bars);

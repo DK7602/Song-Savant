@@ -15,6 +15,7 @@ namespace ss
         int genre = -1;               // -1 = from the description
         juce::String styleId;         // empty = any style
         int key = -1;                 // -1 = from the description (or none)
+        KeySpelling keySpelling = KeySpelling::usual;   // how the picked key is spelled (Db Major or C# Major)
         double bpm = 0;               // 0 = from the description / the style
         juce::String fromSong;        // the Key Compass song it came from, if any
         juce::StringArray chords;     // that song's chords, in order (the starter parts follow them)

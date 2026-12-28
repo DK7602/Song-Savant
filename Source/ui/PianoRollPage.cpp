@@ -1304,7 +1304,7 @@ namespace ss::ui
         if (isDrums()) notes = drumsFromLanes (notes, kit);
         NamedPart np { p->label + " (" + patternName() + ")", sequenceFromNotes (notes), isDrums() ? drumTag (kit) : juce::String() };
         const auto file = paths::tempDir().getChildFile ("Starter Parts").getChildFile (juce::File::createLegalFileName (
-            name + " - " + keyName (plan.key) + " " + juce::String (juce::roundToInt (plan.bpm)) + " BPM.mid"));
+            name + " - " + plan.keyText() + " " + juce::String (juce::roundToInt (plan.bpm)) + " BPM.mid"));
         return writeMidiFile (plan, { np }, file, {}, editor.visibleBars()) ? file : juce::File();
     }
 
@@ -1314,7 +1314,7 @@ namespace ss::ui
         if (dragSections.empty() || part() == nullptr)
         {
             dragChip.setTitle ((role + " - " + patternName()).toUpperCase());
-            dragChip.setFile (writeMidi(), juce::String (editor.visibleBars()) + " bars, " + keyName (plan.key), "Nothing to drag yet");
+            dragChip.setFile (writeMidi(), juce::String (editor.visibleBars()) + " bars, " + plan.keyText(), "Nothing to drag yet");
             return;
         }
         juce::StringArray names;
@@ -1333,7 +1333,7 @@ namespace ss::ui
         const auto drums = drumNotesFor (*pal, proc.catalog.catalog().get());
         const auto track = arrangePartSections (plan, a, *p, drums, &proc.song.patterns, chosen);
         const auto file = paths::tempDir().getChildFile ("Starter Parts").getChildFile (juce::File::createLegalFileName (
-            p->role + " - " + juce::String ((int) chosen.size()) + " sections - " + keyName (plan.key) + " " + juce::String (juce::roundToInt (plan.bpm)) + " BPM.mid"));
+            p->role + " - " + juce::String ((int) chosen.size()) + " sections - " + plan.keyText() + " " + juce::String (juce::roundToInt (plan.bpm)) + " BPM.mid"));
         return writeArrangement (plan, a, { track }, file) ? file : juce::File();
     }
 
@@ -1720,10 +1720,10 @@ namespace ss::ui
     void PianoRollPage::showMoreChords()
     {
         const int tonic = plan.tonic();
-        const bool minor = plan.minor(), flats = keyUsesFlats (plan.key);
+        const bool minor = plan.minor(), flats = plan.flats();
         std::vector<Chord> found;
         juce::PopupMenu m;
-        m.addSectionHeader ("In " + keyName (plan.key));
+        m.addSectionHeader ("In " + plan.keyText());
         const juce::StringArray numerals = minor ? juce::StringArray { "i", "ii°", "III", "iv", "v", "VI", "VII" }
                                                  : juce::StringArray { "I", "ii", "iii", "IV", "V", "vi", "vii°" };
         for (auto& n : numerals)
@@ -1737,7 +1737,7 @@ namespace ss::ui
             ? std::vector<std::pair<int, const char*>> { { 0, "m7" }, { 0, "sus2" }, { 5, "m7" }, { 8, "maj7" }, { 10, "7" }, { 7, "7" } }
             : std::vector<std::pair<int, const char*>> { { 0, "sus2" }, { 0, "maj7" }, { 5, "maj7" }, { 7, "7" }, { 7, "sus4" }, { 2, "m7" }, { 9, "m7" } };
         for (auto& [degree, suffix] : richer)
-            if (auto c = chordFromName (pitchName ((tonic + degree) % 12, flats) + suffix))
+            if (auto c = chordFromName (plan.noteName (tonic + degree) + suffix))
             {
                 found.push_back (*c);
                 m.addItem ((int) found.size(), c->name);
@@ -1770,7 +1770,7 @@ namespace ss::ui
         const auto current = beat < (int) byBeat.size() ? byBeat[(size_t) beat].name : juce::String();
         const bool midBar = beat % 4 != 0, ownMid = midBar && s.beatChords.count (beat) > 0;
         const int tonic = plan.tonic();
-        const bool minor = plan.minor(), flats = keyUsesFlats (plan.key);
+        const bool minor = plan.minor(), flats = plan.flats();
 
         juce::StringArray found;                         // item r: found[r - 1]
         auto add = [&found, &current, ownMid, midBar] (juce::PopupMenu& m, const Chord& c, const juce::String& label)
@@ -1791,7 +1791,7 @@ namespace ss::ui
         }
         m.addItem (9005, "Type a chord (or a few)...");
         m.addSeparator();
-        m.addSectionHeader ("In " + keyName (plan.key));
+        m.addSectionHeader ("In " + plan.keyText());
         const juce::StringArray numerals = minor ? juce::StringArray { "i", "ii°", "III", "iv", "v", "VI", "VII" }
                                                  : juce::StringArray { "I", "ii", "iii", "IV", "V", "vi", "vii°" };
         for (auto& n : numerals)
@@ -1805,10 +1805,10 @@ namespace ss::ui
                                      : Degrees { { 0, "maj9" }, { 0, "add9" }, { 0, "6/9" }, { 5, "maj9" }, { 5, "add9" }, { 2, "m9" }, { 2, "m11" }, { 9, "m9" }, { 9, "m11" }, { 7, "9" }, { 7, "13" }, { 7, "9sus4" }, { 4, "7b9" } };
         richer.addSectionHeader ("7ths");
         for (auto& [degree, suffix] : sevenths)
-            if (auto c = chordFromName (pitchName ((tonic + degree) % 12, flats) + suffix)) add (richer, *c, c->name);
+            if (auto c = chordFromName (plan.noteName (tonic + degree) + suffix)) add (richer, *c, c->name);
         richer.addSectionHeader ("9ths, 11ths and 13ths");
         for (auto& [degree, suffix] : ninths)
-            if (auto c = chordFromName (pitchName ((tonic + degree) % 12, flats) + suffix)) add (richer, *c, c->name);
+            if (auto c = chordFromName (plan.noteName (tonic + degree) + suffix)) add (richer, *c, c->name);
         for (int root = 0; root < 12; ++root)
         {
             juce::PopupMenu q;
@@ -1821,9 +1821,9 @@ namespace ss::ui
             {
                 q.addSectionHeader (title);
                 for (auto* suffix : suffixes)
-                    if (auto c = chordFromName (pitchName (root, flats) + suffix)) add (q, *c, c->name);
+                    if (auto c = chordFromName (plan.noteName (root) + suffix)) add (q, *c, c->name);
             }
-            any.addSubMenu (pitchName (root, flats), q);
+            any.addSubMenu (plan.noteName (root), q);
         }
         m.addSubMenu ("Richer (7ths, 9ths...)", richer);
         m.addSubMenu ("Any chord", any);
@@ -1952,7 +1952,7 @@ namespace ss::ui
                 std::sort (y.begin(), y.end());
                 return a.root % 12 == b.root % 12 && x == y;          // (Bb and A#: the same chord, left as it's spelled)
             };
-            if (const auto c = chordFromNotes (pitches, keyUsesFlats (plan.key)); c.has_value() && ! same (*c, byBeat[(size_t) beat]))
+            if (const auto c = chordFromNotes (pitches, plan.key, plan.spelling); c.has_value() && ! same (*c, byBeat[(size_t) beat]))
             {
                 setBeatChord (proc.song.arrangement, plan, section, beat, c->name);
                 changed = true;
@@ -2468,7 +2468,7 @@ namespace ss::ui
         g.setColour (p.muted);
         g.setFont (sans (12.5f));
         const bool mine = proc.song.isMine (section, role);
-        g.drawText ("bars " + where.joinIntoString (", ") + "  |  " + keyName (plan.key) + "  |  " + juce::String (juce::roundToInt (plan.bpm)) + " BPM  |  "
+        g.drawText ("bars " + where.joinIntoString (", ") + "  |  " + plan.keyText() + "  |  " + juce::String (juce::roundToInt (plan.bpm)) + " BPM  |  "
                         + (mine ? juce::String ("your pattern") : juce::String ("Song Savant's suggestion: change anything to make it yours"))
                         + (ghosts && ! ghostFocus.isEmpty() ? "  |  ghosts: " + ghostFocus.joinIntoString (", ") + " lit up" : juce::String()),
                     t, juce::Justification::centredLeft, true);

@@ -688,6 +688,14 @@ Built in steps, each one a build the owner can try:
     for a chord with stray notes still uses only the plain kinds (a C with a stray F is C, not Cadd11).
   - START OVER at the bottom of the menu: "Clear the chords I picked" (what "All of Song Savant's chords" was) and
     "Clear them and this part's notes" (`clearChordsAndNotes`, UNDO brings the notes back).
+- **Keys and chords keep your spelling** *(1.24.2; the owner: "when i type a flat in song savant it displays as a #, is
+  there any reason it shouldnt display as i type or choose?")*: a key was only a number (0..23), so "in Db" showed C#
+  Major. Now `KeySpelling` (usual / sharps / flats) goes with it: `parseKey` reports how it was written, the SONG page's
+  Key box lists a black note's key under both names, and the form, saved songs, My Songs and Koolaid Man's file keep
+  it. The usual names are the common ones (Db and F# Major; C#, Eb and G# Minor). Chords follow the key's spelling
+  (`keyUsesFlats (key, spelling)`), and a chord from outside the key gets the name musicians write there
+  (`noteNameInKey`: b2 b3 b6 b7 flat and #4 sharp in major; b2 flat and the raised notes sharp in minor), so Bb in C
+  major, not A#. The piano roll's keyboard keeps Cubase's sharps (C#3).
 - **The cloud panel says what happened** *(1.24.1; the owner: "none of my saved stuff is showing up on laptop and i hit
   sync now and its been syncing for quite a few minutes with no results")*: SYNC NOW's "Syncing..." stayed for good;
   now it ends in "Synced just now" (with the songs line) or the problem in plain words (`problemText`: unknown code,

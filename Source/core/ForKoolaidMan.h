@@ -25,6 +25,7 @@ namespace ss::koolaid
     {
         juce::String songId, name;
         int key = -1;                             // PartsPlan::key (-1: none)
+        KeySpelling keySpelling = KeySpelling::usual;   // and how it's spelled
         Arrangement arrangement;                  // the sections
         SketchSong song;                          // sketchOfSong: what the sketch player plays (its bpm is the song's)
     };

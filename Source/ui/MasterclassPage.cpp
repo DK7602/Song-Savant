@@ -315,7 +315,7 @@ namespace ss::ui
         const auto guide = styleGuide (genre, styleId);
         auto brief = readBrief ("", genre, styleId);
         const auto songBrief = proc.song.makeBrief();
-        if (songBrief.key >= 0) brief.key = songBrief.key;
+        if (songBrief.key >= 0) { brief.key = songBrief.key; brief.keySpelling = songBrief.keySpelling; }
         const auto plan = planParts (brief);
 
         std::vector<Lesson::Card> cards;
@@ -351,7 +351,7 @@ namespace ss::ui
         {
             juce::StringArray chords = guide.harmony;
             for (auto& prog : guide.progressions)
-                chords.add (prog.joinIntoString (" - ") + "  =  " + progressionInKey (prog, plan.key) + "  (in " + keyName (plan.key)
+                chords.add (prog.joinIntoString (" - ") + "  =  " + progressionInKey (prog, plan.key, plan.spelling) + "  (in " + plan.keyText()
                             + (songBrief.key >= 0 ? ", your key)" : ")"));
             card ("Chords", chords);
         }

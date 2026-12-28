@@ -78,7 +78,7 @@ namespace ss::koolaid
         root->setProperty ("songId", x.songId);
         root->setProperty ("name", x.name);
         root->setProperty ("bpm", x.song.bpm);
-        root->setProperty ("key", x.key >= 0 ? keyName (x.key) : juce::String());
+        root->setProperty ("key", x.key >= 0 ? keyName (x.key, x.keySpelling) : juce::String());
         root->setProperty ("timeSignature", "4/4");
         root->setProperty ("bars", x.arrangement.totalBars());
         root->setProperty ("audio", "song.wav, drums.wav: from bar 1, beat 1");
@@ -223,6 +223,7 @@ namespace ss::koolaid
         x.songId = doc->getStringAttribute ("songId");
         x.name = doc->getStringAttribute ("name", songFile.getFileNameWithoutExtension());
         x.key = plan.key;
+        x.keySpelling = plan.spelling;
         x.arrangement = s.arrangement;
         x.song = sketchOfSong (plan, s.arrangement, parts, &s.patterns);
         return x;

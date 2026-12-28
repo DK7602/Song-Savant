@@ -172,38 +172,63 @@ namespace ss
     }
 
     //==============================================================================
-    int parseKey (const juce::String& text)
+    int parseKey (const juce::String& text, KeySpelling* spelled)
     {
-        static const char* letters[] = { "c", "c#", "d", "eb", "e", "f", "f#", "g", "ab", "a", "bb", "b" };
+        // every way to write each of the 12 notes (the sharp and the flat name of a black note)
+        static const std::vector<std::pair<const char*, int>> letters {
+            { "c", 0 }, { "c#", 1 }, { "db", 1 }, { "d", 2 }, { "d#", 3 }, { "eb", 3 }, { "e", 4 }, { "f", 5 }, { "f#", 6 }, { "gb", 6 },
+            { "g", 7 }, { "g#", 8 }, { "ab", 8 }, { "a", 9 }, { "a#", 10 }, { "bb", 10 }, { "b", 11 } };
         auto t = " " + text.toLowerCase().replace ("sharp", "#").replace (" flat", "b").replace ("\xe2\x99\xaf", "#").replace ("\xe2\x99\xad", "b") + " ";
-        t = t.replace ("db", "c#").replace ("d#", "eb").replace ("gb", "f#").replace ("g#", "ab").replace ("a#", "bb");
         auto words = juce::StringArray::fromTokens (t.replaceCharacters (",.;:!?()", "        "), " ", "");
         words.removeEmptyStrings();
+        auto found = [spelled] (const juce::String& l, int key)
+        {
+            if (spelled != nullptr)
+                *spelled = l.endsWith ("#") ? KeySpelling::sharps : l.length() == 2 ? KeySpelling::flats : KeySpelling::usual;
+            return key;
+        };
+        if (spelled != nullptr) *spelled = KeySpelling::usual;
         for (int i = 0; i < words.size(); ++i)
         {
             auto w = words[i];
             const bool cue = i > 0 && (words[i - 1] == "in" || words[i - 1] == "of" || words[i - 1] == "key");
-            for (int k = 0; k < 12; ++k)
+            for (auto& [letter, k] : letters)
             {
-                const juce::String l (letters[k]);
-                if (w == l + "m" || w == l + "min" || w == l + "minor") return 12 + k;
-                if (w == l + "maj" || w == l + "major") return k;
+                const juce::String l (letter);
+                if (w == l + "m" || w == l + "min" || w == l + "minor") return found (l, 12 + k);
+                if (w == l + "maj" || w == l + "major") return found (l, k);
                 if (w == l)
                 {
                     const auto next = words[i + 1];
-                    if (next == "minor" || next == "min" || next == "m") return 12 + k;
-                    if (next == "major" || next == "maj") return k;
-                    if (cue && ! (l == "a" && words[i - 1] == "in")) return k;    // "in E", "key of A" ("in a" is ordinary English)
+                    if (next == "minor" || next == "min" || next == "m") return found (l, 12 + k);
+                    if (next == "major" || next == "maj") return found (l, k);
+                    if (cue && ! (l == "a" && words[i - 1] == "in")) return found (l, k);    // "in E", "key of A" ("in a" is ordinary English)
                 }
             }
         }
         return -1;
     }
 
-    juce::String keyName (int key)
+    bool keyHasTwoNames (int key)
     {
-        static const char* names[] = { "C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B" };
+        const int pc = ((key % 12) + 12) % 12;
+        return key >= 0 && key < 24 && (pc == 1 || pc == 3 || pc == 6 || pc == 8 || pc == 10);
+    }
+
+    KeySpelling spellingFrom (int value)
+    {
+        return value == 1 ? KeySpelling::sharps : value == 2 ? KeySpelling::flats : KeySpelling::usual;
+    }
+
+    juce::String keyName (int key, KeySpelling spelling)
+    {
+        // the usual names: the ones musicians use most (Db and F# major; C#, Eb and G# minor)
+        static const char* majors[] = { "C", "Db", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B" };
+        static const char* minors[] = { "C", "C#", "D", "Eb", "E", "F", "F#", "G", "G#", "A", "Bb", "B" };
+        static const char* sharps[] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
+        static const char* flats[] = { "C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B" };
         if (key < 0 || key > 23) return "no key";
+        const auto* names = spelling == KeySpelling::sharps ? sharps : spelling == KeySpelling::flats ? flats : key < 12 ? majors : minors;
         return juce::String (names[key % 12]) + (key < 12 ? " Major" : " Minor");
     }
 
@@ -355,8 +380,8 @@ namespace ss
         if (b.era >= 0) b.understood.add (eraName (b.era));
         b.bpm = bpmFromWords (rest);
         if (b.bpm > 0) b.understood.add (juce::String (juce::roundToInt (b.bpm)) + " BPM");
-        b.key = parseKey (text);
-        if (b.key >= 0) b.understood.add (keyName (b.key));
+        b.key = parseKey (text, &b.keySpelling);
+        if (b.key >= 0) b.understood.add (keyName (b.key, b.keySpelling));
         for (auto& w : soundWords())
             if (rest.contains (" " + w + " ")) b.sound.addIfNotAlreadyThere (w);
 

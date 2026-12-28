@@ -1117,7 +1117,7 @@ namespace ss::ui
         if (pal == nullptr || proc.song.arrangement.empty()) return {};
         const auto song = arrangeParts (plan, proc.song.arrangement, parts, drumNotesFor (*pal, catalog.get()), &proc.song.patterns);
         const auto file = paths::tempDir().getChildFile ("Starter Parts").getChildFile (juce::File::createLegalFileName (
-            "Whole song - " + keyName (plan.key) + " " + juce::String (juce::roundToInt (plan.bpm)) + " BPM.mid"));
+            "Whole song - " + plan.keyText() + " " + juce::String (juce::roundToInt (plan.bpm)) + " BPM.mid"));
         return writeArrangement (plan, proc.song.arrangement, song, file) ? file : juce::File();
     }
 
@@ -1139,7 +1139,7 @@ namespace ss::ui
         }
         if (tracks.empty()) return {};
         const auto file = paths::tempDir().getChildFile ("Starter Parts").getChildFile (juce::File::createLegalFileName (
-            roles.joinIntoString (", ") + " - highlighted - " + keyName (plan.key) + " " + juce::String (juce::roundToInt (plan.bpm)) + " BPM.mid"));
+            roles.joinIntoString (", ") + " - highlighted - " + plan.keyText() + " " + juce::String (juce::roundToInt (plan.bpm)) + " BPM.mid"));
         return writeArrangement (plan, a, tracks, file) ? file : juce::File();
     }
 
@@ -1158,7 +1158,7 @@ namespace ss::ui
             name = part.role + " - " + a.sections[(size_t) section].name + " (bar " + juce::String (bar) + ")";
         }
         const auto file = paths::tempDir().getChildFile ("Starter Parts").getChildFile (juce::File::createLegalFileName (
-            name + " - " + keyName (plan.key) + " " + juce::String (juce::roundToInt (plan.bpm)) + " BPM.mid"));
+            name + " - " + plan.keyText() + " " + juce::String (juce::roundToInt (plan.bpm)) + " BPM.mid"));
         if (section < 0) return writeArrangement (plan, a, song, file) ? file : juce::File();      // with the section markers
         return writeMidiFile (plan, song, file, {}, a.sections[(size_t) section].bars) ? file : juce::File();
     }
