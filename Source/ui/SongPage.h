@@ -69,6 +69,12 @@ namespace ss::ui
         void resized() override;
 
         void find();                                  // FIND MY SOUNDS (also the tests)
+        // Key or BPM changed (1.25.0): the song takes them at once, with your sounds kept (FIND MY SOUNDS finds new
+        // ones). Your notes under chords you typed stay as you wrote them. (Also the tests.)
+        void applyKeyAndTempo();
+        void pickKeyAndTempo (int key, KeySpelling, int bpm);   // (the tests) Key picked and BPM typed (-1, 0: none)
+        const juce::String& getStatus() const         { return status; }       // (the tests) the line under the form
+        const juce::String& getNote() const           { return copiedNote; }   // (the tests) the note under the card's details
         void themeChanged();
         void setDescription (const juce::String&);    // tests
         juce::File writeStarterParts (int card = -1); // one card's part, or all of them (-1): the MIDI file to drag
@@ -83,6 +89,7 @@ namespace ss::ui
         void showForm();                              // shows the song's form again (after the Masterclass changed it)
         std::function<void (const juce::String& role)> onEditPart;   // a card's EDIT: the piano roll
         std::function<void()> onBlankSong;           // BLANK SONG: ARRANGE, with an empty map to fill yourself
+        std::function<void()> onSongChanged;         // Key or BPM changed straight away (1.25.0): ARRANGE's steps back are stale
         std::function<void()> onSaveSong;            // SAVE SONG: the whole song kept in FAVORITES
         // MAKE A DRUM MAP: the drum card's kit shows note numbers in Cubase (not Groove Agent or Groove Grabber)
         std::function<void (const juce::String& kitName, const juce::String& instrument)> onMakeDrumMap;

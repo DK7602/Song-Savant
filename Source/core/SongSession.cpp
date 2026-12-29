@@ -289,6 +289,58 @@ namespace ss
         patterns.remove (role, arrangement.sections[(size_t) section].patternFor (role));
     }
 
+    namespace
+    {
+        bool underOwnChords (const Arrangement& a, const juce::String& role, const juce::String& name)
+        {
+            for (auto& s : a.sections)
+                if (s.patternFor (role) == name && (s.ownChords || ! s.beatChords.empty())) return true;
+            return false;
+        }
+
+        void keepUnderOwnChords (PatternBook& book, const Arrangement& a, int from, int to)
+        {
+            for (auto& [role, name] : book.names())
+                if (const auto* found = book.find (role, name); found != nullptr && ! found->drums && underOwnChords (a, role, name))
+                {
+                    auto p = *found;
+                    p.notes = moveToKey (p.notes, p.key, from);      // as they played before
+                    p.key = to;                                      // ... and they play the same in the new key
+                    book.set (role, name, p);
+                }
+        }
+    }
+
+    void SongSession::keyChanged (int from, int to)
+    {
+        if (from == to || from < 0 || to < 0) return;
+        keepUnderOwnChords (patterns, arrangement, from, to);
+        keepUnderOwnChords (patternsAside, arrangementAside, from, to);
+    }
+
+    int SongSession::ownChordsKey() const
+    {
+        std::vector<Chord> chords;
+        for (auto& s : arrangement.sections)
+        {
+            if (s.ownChords)
+                for (auto& name : s.chords)
+                    if (auto c = chordFromName (name)) chords.push_back (*c);
+            for (auto& [beat, name] : s.beatChords)
+                if (auto c = chordFromName (name)) chords.push_back (*c);
+        }
+        return keyOfChords (chords);
+    }
+
+    bool SongSession::keyGiven() const      { return makeBrief().key >= 0; }
+    bool SongSession::tempoGiven() const
+    {
+        if (form.bpm > 0 || hostBpm > 0) return true;                     // the BPM box, or the DAW's tempo
+        for (auto& u : readBrief (form.description, std::nullopt, {}).understood)
+            if (u.endsWithIgnoreCase (" BPM")) return true;                // "86 BPM" in the words
+        return false;
+    }
+
     bool SongSession::nameChordsFromParts (int section, const std::vector<ArrangementPart>& parts)
     {
         if (section < 0 || section >= (int) arrangement.sections.size()) return false;

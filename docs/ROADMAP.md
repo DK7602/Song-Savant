@@ -688,6 +688,30 @@ Built in steps, each one a build the owner can try:
     for a chord with stray notes still uses only the plain kinds (a C with a stray F is C, not Cadd11).
   - START OVER at the bottom of the menu: "Clear the chords I picked" (what "All of Song Savant's chords" was) and
     "Clear them and this part's notes" (`clearChordsAndNotes`, UNDO brings the notes back).
+- **The drum rows are your kit's; copy by dragging; the grid scrolls; Key and BPM at once** *(1.25.0; the owner: "the
+  drum roll in arrange on ss doesnt match the drum kit from gg that was transferred to ss", "if i right click + hold
+  ctrl and drag across timeline the highlighted notes/chords should paste to where i drag", "when i highlight or
+  sidescroll in piano roll it should auto scroll if i go past the timeline window", and Groove Grabber got A minor at
+  82 BPM for a song typed in Eb)*:
+  - Drum rows: `drumRowsFor (kit, used)` gives the drum piano roll's rows. A Groove Grabber kit lists its own slots in
+    its order with its names (`grooveGrabberDrums (pads)`, the kit file's slots with a "path", kept in `Sound::pads`);
+    any other kit the usual 15, plus any lane a pattern uses that they don't show. Each row shows its key the way
+    Cubase names it ("C1 (36)", `drumRowKey`). Groove Grabber's second sounds have their own lanes now (stored on
+    100-125: kick2, 8082, snare2, ..., perc3, perc4, fx1-4, songfx1-8, each with a `base` drum): before 1.25.0 they
+    landed on the first sound's row (and the Song FX on Perc). They drag out on their own pads; on a kit without them
+    they play on the base drum (`drumsFromLanes`), and the sketch plays them as the base drum.
+  - Ctrl or Alt + drag (either button) copies the selected notes (`PatternEditor::setDragCopy`, switchable while
+    dragging; let go where it started: no copy). Copied chords rename the strip like a paste (`nameChordsFrom`).
+  - Dragging a box, notes, a note's end, the playhead or the loop's ends past the grid's edge scrolls it
+    (`Grid::autoScroll`, `beginDragAutoRepeat (40)` so it keeps going while held still); a box is anchored in beats
+    and rows, so it keeps what scrolled out of sight.
+  - Key and BPM on the SONG page take effect at once (`SongPage::applyKeyAndTempo`), with the sounds kept; before,
+    only FIND MY SOUNDS read them, and it deals new palettes. A key change (here or through FIND) leaves your notes
+    under chords you typed or picked where they are (`SongSession::keyChanged`: their names never move, so neither
+    do the notes); everything else moves with the key as before.
+  - With no key given, Groove Grabber gets the key of your own chords (`keyOfChords`: the key whose notes they use,
+    its home chord, its V; `ownChordsKey`, `keyForGrooveGrabber`), spelled as you typed them. The send message says
+    when the key or tempo is Song Savant's pick, and PUT IN (typed chords) says when they're in another key.
 - **The key and tempo show in Groove Grabber's words** *(1.24.5; the owner: "it doesnt send the key, bpm, and when i
   click use it it doesnt appear in song savant")*: they were sent all along (Groove Grabber's KEY and BPM boxes), but its
   YOUR SONG box showed only the words. `wordsForGrooveGrabber` sends the description with the tempo and key the parts

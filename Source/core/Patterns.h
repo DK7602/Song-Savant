@@ -44,6 +44,7 @@ namespace ss
         int size() const                                         { return (int) patterns.size(); }
         void clear()                                             { patterns.clear(); ++changes; }
         int changeCount() const                                  { return changes; }   // goes up with every change
+        std::vector<std::pair<juce::String, juce::String>> names() const;   // (part, pattern name) of each
 
         std::unique_ptr<juce::XmlElement> toXml() const;
         static PatternBook fromXml (const juce::XmlElement&);

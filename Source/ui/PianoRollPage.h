@@ -125,6 +125,12 @@ namespace ss::ui
         void setPutsOneNote (bool one)                       { stripMode = one ? 2 : 1; }
         std::pair<int, int> visiblePitchesForTests() const;   // the lowest and highest notes in view
         juce::Rectangle<int> gridBounds() const;
+        juce::Component& getGridForTests();                  // (the tests: mouse drags on the grid)
+        double gridScrollBeat() const;                       // the first beat in view
+        void zoomGridForTests (double factor);
+        juce::Point<float> gridPointFor (double beat, int note);   // on the grid (the note's row scrolled into view)
+        juce::Rectangle<float> gridNotesArea() const;
+        double gridBeatAt (float x) const;
         juce::Rectangle<float> tutorialArea (const juce::String& key) const;   // (the video tutorial: panel, top, title)
 
     private:

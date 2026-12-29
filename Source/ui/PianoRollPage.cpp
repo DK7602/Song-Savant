@@ -2,6 +2,7 @@
 #include "PluginProcessor.h"
 #include "core/Paths.h"
 #include "core/DrumLanes.h"
+#include "core/GrooveGrabberLink.h"
 
 namespace ss::ui
 {
@@ -116,11 +117,12 @@ namespace ss::ui
         void invalidate()                   { bgValid = false; repaint(); }
 
         // the rows: every semitone (C7 at the top, C1 at the bottom), or a row per drum
-        void setRows (bool drums)
+        // (drums: the drum card's own rows, from drumRowsFor: a Groove Grabber kit's pads, in its order)
+        void setRows (bool drums, const std::vector<int>& drumRowNotes = {})
         {
             drumRows = drums;
             rowNotes.clear();
-            if (drums) for (auto& l : drumLanes()) rowNotes.push_back (l.note);
+            if (drums) rowNotes = drumRowNotes.empty() ? drumRowsFor (generalMidiDrums()) : drumRowNotes;
             else for (int n = highest; n >= lowest; --n) rowNotes.push_back (n);
             rowH = drums ? 24.0f : 15.0f;
             resized();
@@ -312,6 +314,7 @@ namespace ss::ui
             auto& ed = page.editor;
             const auto pos = e.position;
             drag = Drag::none;
+            copyable = false;
             if (keys.contains (pos))
             {
                 heard = yPitch (pos.y);
@@ -378,13 +381,14 @@ namespace ss::ui
                     downPitch = pitch;
                     ed.beginDrag();
                     drag = Drag::move;
+                    copyable = true;                         // (Ctrl or Alt: a copy)
+                    ed.setDragCopy (wantsCopy (e));
                     heard = ed.notes()[(size_t) i].n.note;
                 }
                 else
                 {
                     if (! e.mods.isShiftDown()) ed.selectNone();
-                    downPos = pos;
-                    drag = Drag::box;
+                    startBox (pos);
                 }
                 repaint();
                 return;
@@ -424,13 +428,17 @@ namespace ss::ui
                 ed.beginDrag();
                 drag = ed.nearEnd (i, beat, 7.0 / pxPerBeat) ? Drag::resize : ed.nearStart (i, beat, 7.0 / pxPerBeat) ? Drag::resizeStart : Drag::move;
                 heard = ed.notes()[(size_t) i].n.note;
-                if (drag == Drag::move) page.preview (heard);
+                if (drag == Drag::move)
+                {
+                    copyable = true;                         // Ctrl or Alt held (or pressed while dragging): a copy
+                    ed.setDragCopy (wantsCopy (e));
+                    page.preview (heard);
+                }
             }
             else if (page.tool == Tool::select || e.mods.isCommandDown() || e.mods.isShiftDown())
             {
                 if (! e.mods.isShiftDown()) ed.selectNone();
-                downPos = pos;
-                drag = Drag::box;
+                startBox (pos);
             }
             else
             {
@@ -449,6 +457,13 @@ namespace ss::ui
         {
             auto& ed = page.editor;
             const auto pos = e.position;
+            // past the grid's edge: the view scrolls that way (rows too when it's notes or a box)
+            const bool rowsToo = drag == Drag::move || drag == Drag::box || drag == Drag::erase;
+            if (rowsToo || drag == Drag::resize || drag == Drag::resizeStart || drag == Drag::cue || drag == Drag::loopStart || drag == Drag::loopEnd)
+            {
+                beginDragAutoRepeat (40);                    // held still past the edge: it keeps scrolling
+                autoScroll (pos, rowsToo);
+            }
             switch (drag)
             {
                 case Drag::keys:
@@ -484,6 +499,7 @@ namespace ss::ui
                     break;
                 case Drag::move:
                 {
+                    if (copyable && wantsCopy (e) != ed.dragCopies()) ed.setDragCopy (wantsCopy (e));
                     double d = xBeat (pos.x) - downBeat;
                     if (ed.snap > 0.0) d = std::round (d / ed.snap) * ed.snap;
                     const int dp = rowOf (downPitch) - yRow (pos.y);          // up: semitones, or drums
@@ -503,15 +519,19 @@ namespace ss::ui
                 }
                 case Drag::box:
                 {
-                    box = juce::Rectangle<float> (downPos, pos).getIntersection (notes);
+                    // from where it started (scrolled out of sight, maybe) to the mouse (kept inside the grid)
+                    const juce::Point<float> from ((float) beatX (boxBeat), notes.getY() + (float) (boxRow - topRow) * rowH);
+                    const juce::Point<float> to (juce::jlimit (notes.getX(), notes.getRight(), pos.x), juce::jlimit (notes.getY(), notes.getBottom(), pos.y));
+                    const auto whole = juce::Rectangle<float> (from, to);
+                    box = whole.getIntersection (notes);
                     if (drumRows)
                     {
                         std::vector<int> inBox;
-                        for (int r = yRow (box.getY()); r <= yRow (box.getBottom() - 1.0f); ++r) inBox.push_back (noteOfRow (r));
-                        ed.selectBox (xBeat (box.getX()), xBeat (box.getRight()), inBox, e.mods.isShiftDown());
+                        for (int r = yRow (whole.getY()); r <= yRow (whole.getBottom() - 1.0f); ++r) inBox.push_back (noteOfRow (r));
+                        ed.selectBox (xBeat (whole.getX()), xBeat (whole.getRight()), inBox, e.mods.isShiftDown());
                     }
                     else
-                        ed.selectBox (xBeat (box.getX()), xBeat (box.getRight()), yPitch (box.getBottom() - 1.0f), yPitch (box.getY()), e.mods.isShiftDown());
+                        ed.selectBox (xBeat (whole.getX()), xBeat (whole.getRight()), yPitch (whole.getBottom() - 1.0f), yPitch (whole.getY()), e.mods.isShiftDown());
                     repaint();
                     break;
                 }
@@ -522,7 +542,19 @@ namespace ss::ui
 
         void mouseUp (const juce::MouseEvent&) override
         {
-            if ((drag == Drag::move || drag == Drag::resize || drag == Drag::resizeStart || drag == Drag::velocity) && page.editor.endDrag()) page.edited();
+            const bool copied = drag == Drag::move && page.editor.dragCopies();
+            if ((drag == Drag::move || drag == Drag::resize || drag == Drag::resizeStart || drag == Drag::velocity) && page.editor.endDrag())
+            {
+                page.edited();
+                if (copied)
+                {
+                    // a chord copied somewhere else: the strip says what it is there, like a paste
+                    std::vector<PatternNote> moved;
+                    for (auto& n : page.editor.notes()) if (n.selected) moved.push_back (n.n);
+                    page.nameChordsFrom (moved);
+                }
+            }
+            copyable = false;
             drag = Drag::none;
             box = {};
             grabbed = velNote = -1;
@@ -547,8 +579,53 @@ namespace ss::ui
             invalidate();
         }
 
+        // Dragging past the grid's edge (a box, notes, a note's end, the playhead, the loop's ends): the view scrolls that
+        // way, faster the further past, and keeps going while the mouse is held there (1.25.0). True when it moved.
+        bool autoScroll (juce::Point<float> pos, bool rowsToo)
+        {
+            auto past = [] (float v, float lo, float hi) { return v < lo ? v - lo : v > hi ? v - hi : 0.0f; };
+            const float dx = past (pos.x, notes.getX() + 3.0f, notes.getRight() - 3.0f);
+            const float dy = rowsToo ? past (pos.y, notes.getY() + 3.0f, notes.getBottom() - 3.0f) : 0.0f;
+            if (dx == 0.0f && dy == 0.0f) return false;
+            const double wasBeat = scrollBeat;
+            const int wasRow = topRow;
+            if (dx != 0.0f)
+                scrollBeat += (double) std::copysign (juce::jlimit (6.0f, 60.0f, std::abs (dx) * 0.6f), dx) / pxPerBeat;
+            if (dy != 0.0f)
+                topRow += (dy < 0.0f ? -1 : 1) * juce::jlimit (1, 3, 1 + (int) (std::abs (dy) / 40.0f));
+            clampScroll();
+            if (std::abs (scrollBeat - wasBeat) < 1.0e-9 && topRow == wasRow) return false;
+            updateBars();
+            invalidate();
+            return true;
+        }
+        double getScrollBeat() const        { return scrollBeat; }
+        void zoomForTests (double factor)   { zoom (factor, notes.getX()); }
+        juce::Rectangle<float> notesArea() const   { return notes; }
+        // (the tests) where a beat and note are, the note's row scrolled into view
+        juce::Point<float> pointFor (double beat, int note)
+        {
+            if (const int r = rowOf (note); r >= 0 && (r < topRow || r >= topRow + visibleRows()))
+            {
+                topRow = r - visibleRows() / 2;
+                clampScroll();
+                updateBars();
+                invalidate();
+            }
+            return { (float) beatX (beat), pitchY (note) + rowH * 0.5f };
+        }
+
     private:
         enum class Drag { none, keys, velocity, erase, move, resize, resizeStart, box, cue, loopStart, loopEnd };
+        void startBox (juce::Point<float> pos)
+        {
+            downPos = pos;
+            boxBeat = xBeat (pos.x);
+            boxRow = (double) topRow + (pos.y - notes.getY()) / rowH;
+            drag = Drag::box;
+        }
+        static bool wantsCopy (const juce::MouseEvent& e)   { return e.mods.isCommandDown() || e.mods.isAltDown(); }
+        bool copyable = false;                               // moving notes that were there: Ctrl / Alt makes it a copy
 
         void layoutAreas()
         {
@@ -567,7 +644,7 @@ namespace ss::ui
         double beatX (double b) const       { return notes.getX() + (b - scrollBeat) * pxPerBeat; }
         double xBeat (float x) const        { return scrollBeat + (x - notes.getX()) / pxPerBeat; }
         int numRows() const                 { return (int) rowNotes.size(); }
-        float keysW() const                 { return drumRows ? 100.0f : 64.0f; }
+        float keysW() const                 { return drumRows ? 150.0f : 64.0f; }
         int rowOf (int note) const
         {
             if (! drumRows) return note >= lowest && note <= highest ? highest - note : -1;
@@ -787,9 +864,15 @@ namespace ss::ui
                     g.fillRect (keys.getX(), y, keys.getWidth(), rowH);
                     g.setColour (juce::Colours::black.withAlpha (0.25f));
                     g.fillRect (keys.getX(), y + rowH - 1.0f, keys.getWidth(), 1.0f);
+                    // the drum's name on this kit, and the key it plays in the DAW ("C1 (36)", as Groove Grabber shows it)
+                    auto label = juce::Rectangle<float> (keys.getX() + 8.0f, y, keys.getWidth() - 14.0f, rowH);
+                    const auto key = drumRowKey (page.kit, pitch);
+                    g.setColour (hot ? p.goldText : p.muted);
+                    g.setFont (sans (10.5f));
+                    g.drawText (key, label, juce::Justification::centredRight, false);
                     g.setColour (hot ? p.goldText : p.text);
                     g.setFont (sans (12.0f, true));
-                    g.drawText (laneName (pitch), juce::Rectangle<float> (keys.getX() + 8.0f, y, keys.getWidth() - 12.0f, rowH),
+                    g.drawText (drumRowName (page.kit, pitch), label.withTrimmedRight (key.isEmpty() ? 0.0f : 52.0f),
                                 juce::Justification::centredLeft, true);
                     continue;
                 }
@@ -877,6 +960,7 @@ namespace ss::ui
         double playhead = -1.0;
         Drag drag = Drag::none;
         juce::Point<float> downPos;
+        double boxBeat = 0.0, boxRow = 0.0;                  // where a box started (beats, rows): it stays there as the view scrolls
         juce::Rectangle<float> box;
         double downBeat = 0.0;
         int downPitch = 60, grabbed = -1, velNote = -1, heard = -1;
@@ -1057,6 +1141,17 @@ namespace ss::ui
         const double at = atBeat < 0.0 ? 0.0 : atBeat;
         editor.pasteOver (notes, d->bars, at);
         edited();
+        if (isDrums())
+        {
+            // a drum the kit's rows don't show (a Kick 2 from a bigger kit): a row for it too
+            const auto rows = drumRowsFor (kit, editor.pattern().notes);
+            if (rows != grid->rows())
+            {
+                grid->setRows (true, rows);
+                editor.setRows (grid->rows());
+                grid->invalidate();
+            }
+        }
         const int bar = (int) std::floor (juce::jmax (0.0, at) / 4.0) + 1;
         status = "Dropped \"" + d->name + "\": " + juce::String ((int) notes.size()) + " notes from bar " + juce::String (bar)
                  + (bar - 1 + d->bars > editor.visibleBars() ? " (the bars past the section's end were left out)" : juce::String())
@@ -1095,6 +1190,12 @@ namespace ss::ui
     }
 
     juce::Rectangle<int> PianoRollPage::gridBounds() const   { return grid->getBounds(); }
+    juce::Component& PianoRollPage::getGridForTests()        { return *grid; }
+    double PianoRollPage::gridScrollBeat() const             { return grid->getScrollBeat(); }
+    juce::Point<float> PianoRollPage::gridPointFor (double beat, int note)   { return grid->pointFor (beat, note); }
+    juce::Rectangle<float> PianoRollPage::gridNotesArea() const              { return grid->notesArea(); }
+    double PianoRollPage::gridBeatAt (float x) const                         { return grid->beatAt (x); }
+    void PianoRollPage::zoomGridForTests (double factor)     { grid->zoomForTests (factor); }
 
     juce::Rectangle<float> PianoRollPage::tutorialArea (const juce::String& key) const
     {
@@ -1153,9 +1254,10 @@ namespace ss::ui
         if (p == nullptr) return;
         const auto& s = proc.song.arrangement.sections[(size_t) section];
         const bool drums = isDrums();
-        grid->setRows (drums);
+        const auto pattern = proc.song.patternAt (section, *p, kit);
+        grid->setRows (drums, drums ? drumRowsFor (kit, pattern.notes) : std::vector<int>());
         editor.setRows (drums ? grid->rows() : std::vector<int>());
-        editor.load (proc.song.patternAt (section, *p, kit), s.bars);
+        editor.load (pattern, s.bars);
         seenEdits = editor.edits();
         findGhosts();
         // a new note is as long as the part's notes usually are
@@ -2104,6 +2206,11 @@ namespace ss::ui
         status = said.joinIntoString (" ") + " in the " + s.name + " from bar " + juce::String (beat / 4 + 1)
                  + (repeat ? ", repeated to its end" : juce::String())
                  + (leftOver > 0 ? " (" + juce::String (leftOver) + " more than its bars: left out)" : juce::String()) + ".";
+        // (1.25.0) no key of yours, and your chords are in another: say so (Groove Grabber gets theirs)
+        if (const auto songPlan = proc.song.partsPlan(); ! songPlan.keyGiven && proc.song.ownChordsKey() >= 0)
+            if (const auto [chordsKey, spelling] = keyForGrooveGrabber (proc.song); chordsKey != songPlan.key)
+                status << " They're in " << keyName (chordsKey, spelling) << "; the song is in " << songPlan.keyText()
+                       << " (Song Savant's pick): set Key on the SONG page.";
         repaint();
         return {};
     }
@@ -2526,7 +2633,7 @@ namespace ss::ui
         }
         g.setColour (p.dim);
         g.setFont (sans (12.0f));
-        g.drawText ("Top row: the playhead  |  a beat under it: a chord  |  click: add a note  |  right-click: select (drag: a box)  |  drag: move  |  drag either end: longer / shorter  |  "
+        g.drawText ("Top row: the playhead  |  a beat under it: a chord  |  click: add a note  |  right-click: select (drag: a box)  |  drag: move (Ctrl: a copy)  |  drag an end: longer / shorter  |  "
                     "double-click: delete  |  Ctrl+C / V / D  |  Ctrl+Z: undo  |  Space: play",
                     hintArea, juce::Justification::centredLeft, true);
     }

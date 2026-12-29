@@ -90,6 +90,7 @@ namespace ss::ui
         addChildComponent (pianoRoll);
         pianoRoll.onDone = [this] { showPage (page); };
         songPage.onEditPart = [this] (const juce::String& role) { showPianoRoll (role, -1); };
+        songPage.onSongChanged = [this] { arrangePage.forgetUndo(); };    // Key or BPM changed at once
         songPage.onBlankSong = [this]
         {
             // the same sounds, an empty map: ARRANGE, to add your own sections (the full song stays, in the shape box)

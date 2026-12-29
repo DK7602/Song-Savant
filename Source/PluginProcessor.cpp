@@ -66,7 +66,13 @@ void SongSavantProcessor::setKeyboardPart (ss::PartType type, ss::Kind kind, con
         if (lane.isEmpty()) lane = ss::laneForNote (n, kit != nullptr ? kit->source : juce::String ("General MIDI"));
         const int row = ss::laneNote (lane);
         drumLane[(size_t) n] = row;
-        drumSound[(size_t) n] = row < 0 ? -1 : gm.note (lane) >= 0 ? gm.note (lane) : row;
+        int sound = row < 0 ? -1 : gm.note (lane) >= 0 ? gm.note (lane) : row;
+        if (row >= 100)             // a Groove Grabber kit's second sounds and FX (1.25.0): the sketch plays their first sound
+        {
+            const auto played = ss::drumsFromLanes ({ { 0.0, 0.25, row, 100 } }, gm);
+            sound = played.empty() ? -1 : played.front().note;
+        }
+        drumSound[(size_t) n] = sound;
     }
     keyKind = (int) kind;
     keyType = (int) type;

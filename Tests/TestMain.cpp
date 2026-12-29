@@ -1895,6 +1895,12 @@ namespace
                    + kit->character.joinIntoString (", "));
             check (ss::drumForm (*kit) == ss::DrumForm::kit && kit->description.contains ("A Major"), "a kit, tuned to its key");
             check (ss::howToLoad (*kit).contains ("MY KITS") && ss::whereToPaste (*kit).contains ("MY KITS"), "how to load it: Groove Grabber's MY KITS");
+            {
+                // its sounds, so the drum piano roll's rows are its own (1.25.0)
+                const auto d = ss::grooveGrabberDrums (kit->pads);
+                check (kit->pads.size() == 3 && kit->pads.contains ("808") && d.rows.joinIntoString (",") == "kick,808,snare",
+                       "the kit's own sounds are its drum rows: " + d.rows.joinIntoString (","));
+            }
 
             // made for this very style, your own kit is the drums pick
             const auto brief = ss::readBrief ("modern country, warm", ss::Genre::country, "country.modern");
@@ -1995,6 +2001,67 @@ namespace
             const auto v2 = juce::JSON::parse (ss::sendToGrooveGrabber (song, {}));
             check ((int) v2["key"] == song.partsPlan().key && v2["genre"] == "worship" && v2["style"] == "" && v2["name"] == "Worship",
                    "without a key: the starter parts' key (" + v2["keyName"].toString() + ")");
+        }
+
+        {
+            // (1.25.0) the key a progression is in
+            auto typed = [] (const juce::String& t)
+            {
+                std::vector<ss::Chord> v;
+                juce::String bad;
+                for (auto& n : ss::chordsFromTyped (t, bad)) if (auto c = ss::chordFromName (n)) v.push_back (*c);
+                return v;
+            };
+            const int owners = ss::keyOfChords (typed ("Fm9 Bb13 Ebmaj9 Cm9 Cm9 Dm7b5 Bb7"));
+            check (owners == 3 && ss::keyOfChords (typed ("C G Am F")) == 0 && ss::keyOfChords (typed ("Am F C G")) == 21
+                       && ss::keyOfChords (typed ("Dm G C")) == 0 && ss::keyOfChords (typed ("Cm Fm G7 Cm")) == 12 && ss::keyOfChords ({}) == -1,
+                   "the key of the chords: Fm9 Bb13 Ebmaj9 Cm9 is Eb major (" + ss::keyName (owners) + "), C G Am F C major, Am F C G A minor, "
+                   "Dm G C C major, Cm Fm G7 Cm C minor");
+
+            // a song with no key given, your own chords typed in its verse: Groove Grabber gets their key; and when you
+            // then set the key, the notes under them stay as you wrote them (the rest move with the key, as before)
+            ss::SongSession mine;
+            mine.form.description = "neo soul";
+            const ss::ArrangementPart keys { "Keys", "Keys - Rhodes", ss::PartType::chords, ss::Kind::keys, false };
+            const ss::ArrangementPart bass { "Bass", "Bass - Finger Bass", ss::PartType::bass, ss::Kind::bass, false };
+            mine.updateArrangement ({ keys, bass });
+            const auto plan = mine.partsPlan();
+            int verse = -1, other = -1;
+            for (int i = 0; i < (int) mine.arrangement.sections.size(); ++i)
+            {
+                const auto& sec = mine.arrangement.sections[(size_t) i];
+                if (verse < 0 && sec.name.startsWith ("Verse") && sec.modeFor ("Keys").isNotEmpty()) verse = i;
+                else if (other < 0 && ! sec.name.startsWith ("Verse") && sec.modeFor ("Bass").isNotEmpty()) other = i;
+            }
+            check (! plan.keyGiven && verse >= 0 && other >= 0 && mine.ownChordsKey() == -1 && ! mine.keyGiven() && ! mine.tempoGiven(),
+                   "a song with no key or tempo given (Song Savant picked " + plan.keyText() + ")");
+            const juce::StringArray verseChords { "Fm9", "Bb13", "Ebmaj9", "Cm9" };
+            for (int bar = 0; bar < mine.arrangement.sections[(size_t) verse].bars; ++bar)
+                ss::setSectionChord (mine.arrangement, plan, verse, bar, verseChords[bar % 4]);
+            const auto sent = juce::JSON::parse (ss::sendToGrooveGrabber (mine, {}));
+            check (mine.ownChordsKey() == 3 && (int) sent["key"] == 3 && sent["keyName"] == "Eb Major"
+                       && sent["description"].toString().endsWith ("BPM in Eb major"),
+                   "Groove Grabber gets the key of the chords you typed: " + sent["keyName"].toString() + " (" + sent["description"].toString() + ")");
+
+            ss::Pattern fm9;                                         // your Fm9, written while the song was in Song Savant's key
+            fm9.bars = 1;
+            fm9.key = plan.key;
+            fm9.notes = { { 0, 4, 53, 90 }, { 0, 4, 56, 90 }, { 0, 4, 60, 90 }, { 0, 4, 63, 90 }, { 0, 4, 67, 90 } };
+            mine.storePattern (verse, keys, fm9);
+            ss::Pattern line;                                        // a bass line under Song Savant's chords
+            line.bars = 1;
+            line.key = plan.key;
+            line.notes = { { 0, 1, 45, 100 } };
+            mine.storePattern (other, bass, line);
+            mine.form.key = 3;                                       // Key: Eb Major
+            const auto after = mine.partsPlan();
+            mine.keyChanged (plan.key, after.key);
+            const auto heard = ss::playPattern (*mine.patterns.find ("Keys", mine.arrangement.sections[(size_t) verse].patternFor ("Keys")), 1, after.key);
+            const auto moved = ss::playPattern (*mine.patterns.find ("Bass", mine.arrangement.sections[(size_t) other].patternFor ("Bass")), 1, after.key);
+            juce::Array<int> heardNotes;
+            for (auto& n : heard) heardNotes.add (n.note);
+            check (heardNotes == juce::Array<int> { 53, 56, 60, 63, 67 } && moved.size() == 1 && moved[0].note != 45 && mine.keyGiven(),
+                   "Key set to Eb Major: your Fm9 under the chords you typed stays an Fm9; the bass under Song Savant's chords moves with the key");
         }
 
         // a kit you save in Groove Grabber comes back by itself, on the drum card when it was built for this song
@@ -2380,6 +2447,38 @@ namespace
         ed.endDrag();
         check (ed.notes()[(size_t) i].n.start + 1e-9 < 8.0 && ed.notes()[(size_t) i].n.note <= 127, "a note can't be dragged out of the section");
         ed.undo();
+
+        {
+            // (1.25.0) Ctrl / Alt + drag: a copy where you let go, the notes left where they were; one UNDO takes it back
+            ss::PatternEditor cp;
+            ss::Pattern two;
+            two.bars = 2;
+            two.notes = { { 0, 1, 60, 100 }, { 0, 1, 64, 100 }, { 0, 1, 67, 100 }, { 2, 1, 50, 90 } };
+            cp.load (two, 2);
+            cp.selectBox (0.0, 1.0, 59, 68, false);                    // the chord
+            cp.beginDrag();
+            cp.setDragCopy (true);
+            cp.dragMove (4.0, 0);                                       // to bar 2
+            check (cp.dragCopies() && cp.notes().size() == 7, "Ctrl + drag: the chord and a copy while dragging");
+            cp.setDragCopy (false);                                     // Ctrl let go: a plain move
+            check (cp.notes().size() == 4 && std::abs (cp.notes()[0].n.start - 4.0) < 1e-9, "Ctrl let go while dragging: back to a move");
+            cp.setDragCopy (true);
+            check (cp.endDrag(), "Ctrl pressed again and let go of the mouse: a change");
+            int bar1 = 0, bar2 = 0;
+            for (auto& n : cp.notes())
+            {
+                if (n.n.note >= 60 && std::abs (n.n.start) < 1e-9 && ! n.selected) ++bar1;
+                if (n.n.note >= 60 && std::abs (n.n.start - 4.0) < 1e-9 && n.selected) ++bar2;
+            }
+            check (cp.notes().size() == 7 && bar1 == 3 && bar2 == 3, "the chord stays in bar 1, and the copy (selected) is in bar 2");
+            cp.undo();
+            check (cp.pattern() == two, "one UNDO takes the copy away");
+            cp.selectBox (0.0, 1.0, 59, 68, false);
+            cp.beginDrag();
+            cp.setDragCopy (true);
+            cp.dragMove (0.0, 0);
+            check (! cp.endDrag() && cp.pattern() == two, "Ctrl + drag let go where it started: no copy on top of itself");
+        }
 
         ed.selectBox (0.0, 3.0, 59, 65, false);
         check (ed.numSelected() == 2, "a box selects the notes inside it");
@@ -2967,16 +3066,17 @@ namespace
             const juce::String pads = "Groove Grabber's pads";
             bool all = true;
             for (auto [note, lane] : std::initializer_list<std::pair<int, const char*>> {
-                     { 40, "snare" }, { 41, "tomlow" }, { 45, "tommid" }, { 48, "tomhigh" }, { 58, "kick" }, { 59, "808" }, { 60, "hat" },
-                     { 61, "openhat" }, { 62, "perc" }, { 63, "clap" }, { 64, "rim" }, { 65, "crash" }, { 66, "ride" }, { 67, "perc" }, { 68, "perc" } })
+                     { 40, "snare2" }, { 41, "tomlow2" }, { 45, "tommid2" }, { 48, "tomhigh2" }, { 55, "perc3" }, { 56, "fx1" }, { 57, "fx2" },
+                     { 58, "kick2" }, { 59, "8082" }, { 60, "hat2" }, { 61, "openhat2" }, { 62, "fx3" }, { 63, "clap2" }, { 64, "rim2" },
+                     { 65, "crash2" }, { 66, "ride2" }, { 67, "perc4" }, { 68, "fx4" } })
                 all = all && ss::laneForNote (note, pads) == lane;
-            check (all, "Groove Grabber's bigger kits: Kick 2 (58), 808 2, Closed and Open Hat 2, Clap 2, Rim 2, Crash 2, Ride 2, "
-                        "Perc 4 and the FX land on their drums' rows, the second toms (45, 48) on the mid and high tom");
-            // Groove Grabber 1.0.31's Song FX bank: notes 69-76, with its other FX (General MIDI keeps 69 / 70 shakers)
+            check (all, "Groove Grabber's bigger kits (1.25.0): Kick 2 (58), 808 2, Snare 2, the second toms, Closed and Open Hat 2, "
+                        "Clap 2, Rim 2, Crash 2, Ride 2, Perc 3 and 4 and FX 1 to 4 each land on their own row");
+            // Groove Grabber 1.0.31's Song FX bank: notes 69-76, each its own row (General MIDI keeps 69 / 70 shakers)
             bool songFx = true;
-            for (int note = 69; note <= 76; ++note) songFx = songFx && ss::laneForNote (note, pads) == "perc";
+            for (int note = 69; note <= 76; ++note) songFx = songFx && ss::laneForNote (note, pads) == "songfx" + juce::String (note - 68);
             check (songFx && ss::laneForNote (69, "General MIDI") == "shaker" && ss::laneForNote (70) == "shaker",
-                   "Groove Grabber's Song FX (69 to 76) land on the perc row with its other FX; in General MIDI 69 / 70 stay shakers");
+                   "Groove Grabber's Song FX (69 to 76) land on their own rows; in General MIDI 69 / 70 stay shakers");
             check (ss::laneForNote (59) == "ride" && ss::laneForNote (60) == "perc" && ss::laneForNote (59, "General MIDI") == "ride"
                      && ss::laneForNote (45) == "tomlow",
                    "a file that doesn't say it's Groove Grabber's keeps the usual layout above 57 (59 a ride, 60 up hand percussion)");
@@ -2984,9 +3084,30 @@ namespace
             from.source = pads;
             const std::vector<PatternNote> second { { 0, 0.25, 58, 110 }, { 0.5, 0.25, 60, 80 }, { 1, 0.25, 63, 100 }, { 1.5, 0.25, 61, 90 } };
             const auto rows = ss::drumsToLanes (second, from);
-            check (rows.size() == 4 && rows[0].note == ss::laneNote ("kick") && rows[1].note == ss::laneNote ("hat")
-                     && rows[2].note == ss::laneNote ("clap") && rows[3].note == ss::laneNote ("openhat"),
-                   "a pattern from a 32-sound Groove Grabber kit, dropped in: every hit on its drum's row");
+            check (rows.size() == 4 && rows[0].note == ss::laneNote ("kick2") && rows[1].note == ss::laneNote ("hat2")
+                     && rows[2].note == ss::laneNote ("clap2") && rows[3].note == ss::laneNote ("openhat2"),
+                   "a pattern from a 32-sound Groove Grabber kit, dropped in: every hit on its own drum's row");
+            // and out again: on Groove Grabber's pads, note for note; on a kit with one kick, the second sounds play the first
+            juce::Array<int> back, onGm;
+            for (auto& n : ss::drumsFromLanes (rows, ss::grooveGrabberDrums())) back.add (n.note);
+            for (auto& n : ss::drumsFromLanes (rows, ss::generalMidiDrums())) onGm.add (n.note);
+            check (back == juce::Array<int> { 58, 60, 63, 61 } && onGm == juce::Array<int> { 36, 42, 39, 46 },
+                   "Kick 2, Closed Hat 2, Clap 2, Open Hat 2 go back on their own pads, and on General MIDI on the kick, hat, clap and open hat");
+
+            // the rows: a Groove Grabber kit's own sounds, in its order, named as it names them, with the key each plays
+            const auto kit32 = ss::grooveGrabberDrums ({ "kick", "kick2", "808", "snare", "snare2", "clap", "rim", "closedhat", "openhat",
+                                                         "crash", "ride", "tomlow", "tommid", "tomhigh", "perc1", "perc2", "perc3", "perc4", "fx1", "fx4" });
+            juce::StringArray names, keys;
+            for (int n : ss::drumRowsFor (kit32)) { names.add (ss::drumRowName (kit32, n)); keys.add (ss::drumRowKey (kit32, n)); }
+            check (names.joinIntoString (",") == "Kick,Kick 2,808,Snare,Snare 2,Clap,Rim,Closed Hat,Pedal Hat,Open Hat,Crash,Ride,Tom Low,Tom Mid,"
+                                                  "Tom High,Perc 1,Perc 2,Perc 3,Perc 4,FX 1,FX 4"
+                       && keys[0] == "C1 (36)" && keys[1] == "A#2 (58)" && keys[2] == "E2 (52)" && keys[4] == "E1 (40)" && keys[15] == "F2 (53)"
+                       && keys[16] == "F#2 (54)" && keys[20] == "G#3 (68)",
+                   "a Groove Grabber kit's rows: its own sounds in its order, with their keys: " + names.joinIntoString (",") + " / " + keys.joinIntoString (","));
+            const auto usual = ss::drumRowsFor (ss::generalMidiDrums(), rows);
+            check (usual.size() == ss::drumLanes().size() + 4 && ss::drumRowName (ss::generalMidiDrums(), usual.back()) == "Open Hat 2"
+                       && ss::drumRowKey (ss::generalMidiDrums(), ss::laneNote ("kick2")) == "C1 (36)",
+                   "another kit: the usual rows, and any second sound the pattern plays below them (Kick 2 plays its kick, C1)");
         }
         const auto gg = ss::grooveGrabberDrums(), gm = ss::generalMidiDrums();
         const std::vector<PatternNote> onPads { { 0, 0.25, 36, 110 }, { 0, 0.25, 52, 100 }, { 1, 0.25, 38, 100 }, { 0.5, 0.25, 54, 70 } };
@@ -4006,6 +4127,8 @@ namespace
         ss::nameKitPads (beatBox);
         auto shoot = [&] (const juce::String& name, bool withResult, int w, int h, int page, const juce::String& search = {}, const juce::String& song = {})
         {
+            // (SS_SHOTS_ONLY=piano-roll: only the pictures whose names start with that, while working on one page)
+            if (const auto only = juce::SystemStats::getEnvironmentVariable ("SS_SHOTS_ONLY", {}); only.isNotEmpty() && ! name.startsWith (only)) return;
             SongSavantProcessor proc;
             proc.locationProvider = [loc = fc.loc] { return loc; };
             proc.page = page;
@@ -4114,6 +4237,77 @@ namespace
                         roll.togglePlay();
                         check (proc.isSketchPlaying (SongSavantProcessor::SketchMode::section), "play: the section, looped");
                         roll.togglePlay();
+                        if (name == "piano-roll-small")
+                        {
+                            // (1.25.0) the mouse on the grid itself: Ctrl + drag a note copies it; a box dragged past the right
+                            // edge scrolls the view and keeps selecting
+                            auto& grid = roll.getGridForTests();
+                            auto mouse = [&] (int kind, juce::Point<float> at, juce::ModifierKeys mods)
+                            {
+                                const auto now = juce::Time::getCurrentTime();
+                                juce::MouseEvent me (juce::Desktop::getInstance().getMainMouseSource(), at, mods, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+                                                     &grid, &grid, now, at, now, 1, kind == 1);
+                                if (kind == 0) grid.mouseDown (me);
+                                else if (kind == 1) grid.mouseDrag (me);
+                                else grid.mouseUp (me);
+                            };
+                            roll.zoomGridForTests (3.0);
+                            pe.selectNone();
+                            const ss::EditNote* first = nullptr;
+                            for (auto& n : pe.notes())
+                                if (n.n.start < 2.0 && n.n.length >= 0.25 && (first == nullptr || n.n.start < first->n.start)) first = &n;
+                            if (first != nullptr)
+                            {
+                                const auto held = pe.pattern();
+                                const auto count = pe.notes().size();
+                                const double start = first->n.start, mid = start + first->n.length * 0.5;
+                                const int pitch = first->n.note;
+                                const juce::ModifierKeys ctrl (juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::ctrlModifier);
+                                mouse (0, roll.gridPointFor (mid, pitch), ctrl);
+                                mouse (1, roll.gridPointFor (mid + 4.0, pitch), ctrl);
+                                mouse (2, roll.gridPointFor (mid + 4.0, pitch), ctrl);
+                                bool stayed = false, copied = false;
+                                for (auto& n : pe.notes())
+                                {
+                                    stayed = stayed || (std::abs (n.n.start - start) < 1e-6 && n.n.note == pitch && ! n.selected);
+                                    copied = copied || (std::abs (n.n.start - start - 4.0) < 1e-6 && n.n.note == pitch && n.selected);
+                                }
+                                check (pe.notes().size() == count + 1 && stayed && copied,
+                                       "Ctrl + drag a note one bar on: a copy there (selected), the note left where it was");
+                                pe.undo();
+                                roll.edited();
+                                check (pe.pattern() == held, "and UNDO takes the copy away");
+
+                                // a box (right button) from the top left, dragged past the right edge and held there
+                                const auto area = roll.gridNotesArea();
+                                const double rightEdge = roll.gridBeatAt (area.getRight());
+                                const auto [lowest, highest] = roll.visiblePitchesForTests();
+                                const juce::ModifierKeys right (juce::ModifierKeys::rightButtonModifier);
+                                juce::Point<float> from (area.getX() + 2.0f, area.getY() + 2.0f);
+                                if (pe.noteAt (roll.gridBeatAt (from.x), highest) < 0)
+                                {
+                                    mouse (0, from, right);
+                                    const juce::Point<float> past (area.getRight() + 40.0f, area.getBottom() - 2.0f);
+                                    for (int k = 0; k < 30; ++k) mouse (1, past, right);   // the repeat while it's held there
+                                    int beyond = 0, selected = 0;
+                                    for (auto& n : pe.notes())
+                                        if (n.selected)
+                                        {
+                                            ++selected;
+                                            if (n.n.start > rightEdge) ++beyond;
+                                        }
+                                    check (roll.gridScrollBeat() > 1.0 && beyond > 0 && selected > beyond,
+                                           "a box dragged past the right edge: the view scrolls on (to beat " + juce::String (roll.gridScrollBeat(), 1)
+                                           + ") and the box keeps selecting, from where it started (" + juce::String (selected) + " notes, "
+                                           + juce::String (beyond) + " past the old edge; " + juce::String (lowest) + "-" + juce::String (highest) + ")");
+                                    mouse (2, past, right);
+                                }
+                                else check (false, "the grid's top left is empty, for the box test");
+                            }
+                            else check (false, "a bass note in the first two beats, for the mouse tests");
+                            pe.selectNone();
+                            v.showPianoRoll ("Bass", roll.getSection());       // the view as it opens, for the picture
+                        }
                         if (name == "piano-roll-ghosts")
                         {
                             // GHOSTS' right-click: light up one part (the keys) behind the bass
@@ -4436,9 +4630,12 @@ namespace
                         auto& roll = v.getPianoRoll();
                         auto& de = roll.getEditor();
                         bool byDrum = ! de.notes().empty();
-                        for (auto& n : de.notes()) byDrum = byDrum && ss::laneName (n.n.note).isNotEmpty();
-                        check (opened && roll.isDrums() && de.getRows().size() == ss::drumLanes().size() && byDrum,
-                               "the drums open in the piano roll, a row per drum (" + juce::String ((int) de.notes().size()) + " hits)");
+                        const auto& shownRows = de.getRows();
+                        for (auto& n : de.notes())
+                            byDrum = byDrum && ss::laneName (n.n.note).isNotEmpty()
+                                     && std::find (shownRows.begin(), shownRows.end(), n.n.note) != shownRows.end();
+                        check (opened && roll.isDrums() && shownRows.size() >= ss::drumLanes().size() && byDrum,
+                               "the drums open in the piano roll, a row per drum, every hit on a row shown (" + juce::String ((int) de.notes().size()) + " hits)");
                         const auto pads = ss::grooveGrabberDrums();
                         std::vector<ss::PatternNote> groove;
                         for (int k = 0; k < 8; ++k) groove.push_back ({ k * 0.5, 0.25, 42, k % 2 == 0 ? 100 : 70 });
@@ -4458,6 +4655,44 @@ namespace
                         const auto back = ss::readMidiFile (midi);
                         check (back.has_value() && back->drumSource.isNotEmpty(), "the drums' drag tag says which drum map it's on: " + (back.has_value() ? back->drumSource : juce::String()));
                         f.deleteFile();
+
+                        // (1.25.0) a Groove Grabber kit on the drum card: the rows are its own sounds, in its order, with the
+                        // key each plays in the DAW, and the drag tag puts each hit on its pad
+                        const auto kitDir = ss::paths::tempDir().getChildFile ("tests/gg kits rows");
+                        kitDir.deleteRecursively();
+                        juce::String slots;
+                        for (auto* id : { "kick", "kick2", "808", "snare", "snare2", "clap", "clap2", "rim", "closedhat", "closedhat2", "openhat",
+                                          "crash", "ride", "tomlow", "tommid", "tomhigh", "perc1", "perc2", "perc3", "perc4", "fx1", "fx2" })
+                            slots << (slots.isEmpty() ? "" : ",") << "\"" << id << "\": {\"path\": \"D:/Samples/" << id << ".wav\"}";
+                        const auto kf = kitDir.getChildFile ("Trap/Candle Smoke.ggkit");
+                        kf.getParentDirectory().createDirectory();
+                        kf.replaceWithText ("{\"format\": \"groove-grabber-kit\", \"name\": \"Candle Smoke\", \"genre\": \"trap\", \"size\": 32, "
+                                            "\"slots\": {" + slots + "}}");
+                        proc.catalog.setCatalog (ss::withGrooveGrabberKits (*proc.catalog.catalog(), kitDir));
+                        const auto cat2 = proc.catalog.catalog();
+                        proc.song.moveTo (*cat2);
+                        juce::String kitKey;
+                        for (auto& snd : cat2->sounds) if (snd.name == "Candle Smoke") kitKey = ss::soundKey (snd);
+                        const bool onCard = kitKey.isNotEmpty() && ss::putOnDrumCard (proc.song, *cat2, kitKey) > 0;
+                        v.showPianoRoll ("Drums", roll.getSection());
+                        const auto& rowsNow = roll.getEditor().getRows();
+                        juce::StringArray shown;
+                        for (int n : rowsNow) shown.add (ss::laneId (n));
+                        check (onCard && rowsNow.size() >= 23 && shown[0] == "kick" && shown[1] == "kick2" && shown[2] == "808" && shown[4] == "snare2"
+                                   && shown.contains ("perc4") && shown.contains ("fx2") && ! shown.contains ("ride2"),
+                               "a Groove Grabber kit on the drum card: the rows are its own sounds, in its order: " + shown.joinIntoString (","));
+                        {
+                            auto& de2 = roll.getEditor();
+                            de2.selectNone();
+                            const auto kick2 = ss::laneNote ("kick2");
+                            de2.addNote (0.5, kick2);
+                            roll.edited();
+                            const auto out = ss::readMidiFile (roll.writeMidi());
+                            bool on58 = false;
+                            if (out) for (auto& n : out->notes) on58 = on58 || n.note == 58;
+                            check (on58 && out->drumSource == "Groove Grabber's pads", "a Kick 2 hit drags out on Groove Grabber's Kick 2 pad (A#2, 58)");
+                        }
+                        kitDir.deleteRecursively();
                     }
                     if (name == "arrange-moving")
                     {
@@ -4618,6 +4853,24 @@ namespace
                                 juce::FileOutputStream out (f);
                                 juce::PNGImageFormat png;
                                 check (out.openedOk() && png.writeImageToStream (img, out), "wrote piano-roll-typed-chords.png");
+                            }
+                            {
+                                // (1.25.0) a song with no key given: PUT IN says which key the chords are in
+                                const auto words = proc.song.form.description;
+                                proc.song.form.description = "trap 142 BPM";
+                                const auto picked = proc.song.partsPlan();
+                                roll.showTypeChords (0);
+                                tp.box.setText ("Fm9 Bb13 Ebmaj9 Cm9", false);
+                                tp.finish (true);
+                                const auto said = roll.getStatus();
+                                proc.song.form.description = words;
+                                roll.showTypeChords (0);
+                                tp.box.setText ("Fm9 Bb13 Ebmaj9 Cm9", false);
+                                tp.finish (true);
+                                check (! picked.keyGiven && picked.key != 3
+                                           && said.contains ("They're in Eb Major; the song is in " + picked.keyText() + " (Song Savant's pick): set Key on the SONG page.")
+                                           && ! roll.getStatus().contains ("They're in"),
+                                       "no key given: PUT IN says the chords' key and where to set it (" + said + "); with a key given, it doesn't");
                             }
                             // START OVER: the chords picked cleared, and this part's notes
                             roll.clearChordsAndNotes();
@@ -5074,6 +5327,35 @@ namespace
             juce::PNGImageFormat png;
             check (out.openedOk() && png.writeImageToStream (img, out), "wrote " + f.getFileName());
             std::cout << "  " << f.getFullPathName() << std::endl;
+            if (name == "song-small")
+                if (auto* e = dynamic_cast<SongSavantEditor*> (ed.get()))
+                {
+                    // (1.25.0) Key and BPM take effect at once, with your sounds kept; SEND TO GROOVE GRABBER says what was
+                    // Song Savant's pick
+                    auto& sp = e->getView().getSong();
+                    auto picks = [&proc]
+                    {
+                        juce::Array<int> v;
+                        if (auto* pal = proc.song.currentPalette()) for (auto& sl : pal->slots) v.add (sl.current().sound);
+                        return v;
+                    };
+                    juce::String role;
+                    if (auto* pal = proc.song.currentPalette())
+                        for (auto& sl : pal->slots) if (ss::partTypeFor (sl.part) == ss::PartType::drums) role = sl.part.role;
+                    sp.selectRole (role);
+                    sp.sendToGrooveGrabber();
+                    const auto pickedNote = sp.getNote();
+                    const auto sounds = picks();
+                    sp.pickKeyAndTempo (3, ss::KeySpelling::flats, 86);
+                    const auto plan = proc.song.partsPlan();
+                    check (pickedNote.contains (" are Song Savant's pick") && plan.keyText() == "Eb Major" && juce::roundToInt (plan.bpm) == 86
+                               && proc.song.tempoGiven() && picks() == sounds && sp.getStatus().startsWith ("Now Eb Major, 86 BPM"),
+                           "Key Eb Major and 86 BPM: the song takes them at once, its sounds kept (" + sp.getStatus() + "); before, the send "
+                           "said the key and tempo were Song Savant's pick: " + pickedNote);
+                    sp.sendToGrooveGrabber();
+                    check (sp.getNote().contains ("(Eb Major, 86 BPM)") && ! sp.getNote().contains ("pick"), "and the next send is yours: " + sp.getNote());
+                    sp.pickKeyAndTempo (-1, ss::KeySpelling::usual, 0);
+                }
             if (name.startsWith ("cloud"))
             {
                 ga::leaveCloud();

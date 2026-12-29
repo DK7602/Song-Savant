@@ -112,7 +112,7 @@ namespace ss
             if (partTypeFor (slot.part) == PartType::drums && cat != nullptr && slot.current().isValid() && slot.current().sound < (int) cat->sounds.size())
             {
                 const auto& snd = cat->sounds[(size_t) slot.current().sound];
-                if (isGrooveGrabberKit (snd) || snd.instrument == "Groove Grabber") return grooveGrabberDrums();
+                if (isGrooveGrabberKit (snd) || snd.instrument == "Groove Grabber") return grooveGrabberDrums (snd.pads);
                 const auto drm = drumMapFileFor (snd.name);
                 if (drm.existsAsFile())
                     if (auto mapped = drumNotesFromMap (drm)) return *mapped;

@@ -147,6 +147,10 @@ namespace ss
 
         // ---- dragging: begin, update as the mouse moves (from where it started), end (one undo for the whole drag)
         void beginDrag();
+        // Ctrl / Alt + drag (1.25.0): a copy. The selected notes move and a copy of each stays where it was (dropped where
+        // it started, there's no copy). It can be turned on or off while dragging (the key pressed or let go).
+        void setDragCopy (bool);
+        bool dragCopies() const                                { return dragging && copying; }
         void dragMove (double beats, int up);                  // every selected note (`up`: semitones, or rows for the drums)
         void dragResize (double beats);                        // every selected note's end
         void dragResizeStart (double beats);                   // every selected note's start (its end stays)
@@ -171,7 +175,7 @@ namespace ss
         std::vector<EditNote> items;
         std::vector<std::vector<EditNote>> undos, redos;
         std::vector<EditNote> dragFrom;
-        bool dragging = false, taking = false, takeReplaced = false;
+        bool dragging = false, copying = false, taking = false, takeReplaced = false;
         int takeNotes = 0;
         int editCount = 0;
     };

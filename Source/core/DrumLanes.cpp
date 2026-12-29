@@ -1,4 +1,5 @@
 #include "DrumLanes.h"
+#include <set>
 
 namespace ss
 {
@@ -12,16 +13,74 @@ namespace ss
         return lanes;
     }
 
+    const std::vector<DrumLane>& allDrumLanes()
+    {
+        static const std::vector<DrumLane> lanes = []
+        {
+            auto all = drumLanes();
+            const std::vector<DrumLane> more {
+                { "kick2", "Kick 2", 100, "kick" },          { "8082", "808 2", 101, "808" },        { "snare2", "Snare 2", 102, "snare" },
+                { "clap2", "Clap 2", 103, "clap" },          { "rim2", "Rim 2", 104, "rim" },        { "hat2", "Closed Hat 2", 105, "hat" },
+                { "openhat2", "Open Hat 2", 106, "openhat" }, { "crash2", "Crash 2", 107, "crash" }, { "ride2", "Ride 2", 108, "ride" },
+                { "tomlow2", "Low Tom 2", 109, "tomlow" },   { "tommid2", "Mid Tom 2", 110, "tommid" }, { "tomhigh2", "High Tom 2", 111, "tomhigh" },
+                { "perc3", "Perc 3", 112, "perc" },          { "perc4", "Perc 4", 113, "perc" },
+                { "fx1", "FX 1", 114, "perc" },              { "fx2", "FX 2", 115, "perc" },        { "fx3", "FX 3", 116, "perc" },
+                { "fx4", "FX 4", 117, "perc" },
+                { "songfx1", "Song FX 1", 118, "perc" },     { "songfx2", "Song FX 2", 119, "perc" }, { "songfx3", "Song FX 3", 120, "perc" },
+                { "songfx4", "Song FX 4", 121, "perc" },     { "songfx5", "Song FX 5", 122, "perc" }, { "songfx6", "Song FX 6", 123, "perc" },
+                { "songfx7", "Song FX 7", 124, "perc" },     { "songfx8", "Song FX 8", 125, "perc" } };
+            all.insert (all.end(), more.begin(), more.end());
+            return all;
+        }();
+        return lanes;
+    }
+
     int laneNote (const juce::String& id)
     {
-        for (auto& l : drumLanes()) if (id == l.id) return l.note;
+        for (auto& l : allDrumLanes()) if (id == l.id) return l.note;
         return -1;
     }
 
     juce::String laneName (int note)
     {
-        for (auto& l : drumLanes()) if (l.note == note) return l.name;
+        for (auto& l : allDrumLanes()) if (l.note == note) return l.name;
         return {};
+    }
+
+    juce::String laneId (int note)
+    {
+        for (auto& l : allDrumLanes()) if (l.note == note) return l.id;
+        return {};
+    }
+
+    std::vector<int> drumRowsFor (const DrumNotes& kit, const std::vector<PatternNote>& used)
+    {
+        std::vector<int> rows;
+        if (kit.rows.isEmpty()) for (auto& l : drumLanes()) rows.push_back (l.note);
+        else for (auto& id : kit.rows) if (const int n = laneNote (id); n >= 0) rows.push_back (n);
+        // a drum the pattern plays that the kit's rows don't show: below them, in the usual order
+        std::set<int> extra;
+        for (auto& n : used)
+            if (laneId (n.note).isNotEmpty() && std::find (rows.begin(), rows.end(), n.note) == rows.end()) extra.insert (n.note);
+        for (auto& l : allDrumLanes()) if (extra.count (l.note) > 0) rows.push_back (l.note);
+        return rows;
+    }
+
+    juce::String drumRowName (const DrumNotes& kit, int note)
+    {
+        const auto id = laneId (note);
+        if (auto it = kit.names.find (id); it != kit.names.end()) return it->second;
+        return laneName (note);
+    }
+
+    juce::String drumRowKey (const DrumNotes& kit, int note)
+    {
+        const auto played = drumsFromLanes ({ { 0.0, 0.25, note, 100 } }, kit);
+        if (played.empty()) return {};
+        // Cubase's names: 36 is C1 (as Groove Grabber's SAUCE shows them)
+        static const char* names[12] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
+        const int n = played.front().note;
+        return juce::String (names[n % 12]) + juce::String (n / 12 - 2) + " (" + juce::String (n) + ")";
     }
 
     juce::String laneForNote (int note, const juce::String& source)
@@ -33,22 +92,30 @@ namespace ss
             // sounds above the 17-sound kit's pads (23 sounds: 58-62; 32 sounds: up to 68)
             switch (note)
             {
-                case 45:                   return "tommid";
-                case 48:                   return "tomhigh";
-                case 58:                   return "kick";          // Kick 2
-                case 59:                   return "808";           // 808 2
-                case 60:                   return "hat";           // Closed Hat 2
-                case 61:                   return "openhat";       // Open Hat 2
-                case 63:                   return "clap";          // Clap 2
-                case 64:                   return "rim";           // Rim 2
-                case 65:                   return "crash";         // Crash 2
-                case 66:                   return "ride";          // Ride 2
-                case 62: case 67: case 68: return "perc";          // FX 3, Perc 4, FX 4
+                // each pad on its own row (1.25.0; before, the second sounds shared the first's row)
+                case 40:                   return "snare2";
+                case 41:                   return "tomlow2";
+                case 45:                   return "tommid2";
+                case 48:                   return "tomhigh2";
+                case 55:                   return "perc3";
+                case 56:                   return "fx1";
+                case 57:                   return "fx2";
+                case 58:                   return "kick2";
+                case 59:                   return "8082";
+                case 60:                   return "hat2";
+                case 61:                   return "openhat2";
+                case 62:                   return "fx3";
+                case 63:                   return "clap2";
+                case 64:                   return "rim2";
+                case 65:                   return "crash2";
+                case 66:                   return "ride2";
+                case 67:                   return "perc4";
+                case 68:                   return "fx4";
                 default: break;
             }
-            // from 1.0.31, the song's own FX (its Song FX bank, on every kit): 69-76, on "perc" with the other FX
+            // from 1.0.31, the song's own FX (its Song FX bank, on every kit): 69-76
             // (General MIDI's 69 and 70, a cabasa and maracas, aren't Groove Grabber's)
-            if (note >= 69 && note <= 76) return "perc";
+            if (note >= 69 && note <= 76) return "songfx" + juce::String (note - 68);
         }
         switch (note)
         {
@@ -106,14 +173,21 @@ namespace ss
         std::vector<PatternNote> out;
         for (auto n : notes)
         {
-            juce::String lane;
-            for (auto& l : drumLanes()) if (l.note == n.note) { lane = l.id; break; }
+            juce::String lane, base;
+            for (auto& l : allDrumLanes()) if (l.note == n.note) { lane = l.id; base = l.base != nullptr ? l.base : ""; break; }
             if (lane.isEmpty()) continue;
+            auto onKit = [&kit] (const juce::String& id)
+            {
+                int to = kit.note (id);
+                if (to < 0)
+                    if (auto it = instead.find (id); it != instead.end())
+                        for (auto& other : it->second)
+                            if ((to = kit.note (other)) >= 0) break;
+                return to;
+            };
             int to = kit.note (lane);
-            if (to < 0)
-                if (auto it = instead.find (lane); it != instead.end())
-                    for (auto& other : it->second)
-                        if ((to = kit.note (other)) >= 0) break;
+            if (to < 0 && base.isNotEmpty()) to = onKit (base);        // Kick 2 on a kit with one kick: the kick
+            if (to < 0) to = onKit (lane);
             if (to < 0) continue;
             n.note = to;
             out.push_back (n);

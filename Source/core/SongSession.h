@@ -56,6 +56,14 @@ namespace ss
         // Yours from now on, in every section that plays this pattern (switched on where the part was off)
         void storePattern (int section, const ArrangementPart&, Pattern);
         void forgetPattern (int section, const juce::String& role);     // back to Song Savant's suggestion
+        // The song's key changed (`from` -> `to`, as partsPlan() gives it; FIND on the SONG page). Your notes under chords
+        // you typed or picked stay where they are, like the chords' names (1.25.0); the rest move with the key, as before.
+        void keyChanged (int from, int to);
+        // The key your own chords are in (the ones you typed or picked on the strip, every section): -1 when there are none
+        int ownChordsKey() const;
+        // Whether the key is yours: picked on the SONG page or said in the words ("in Eb major"), not Song Savant's pick
+        bool keyGiven() const;
+        bool tempoGiven() const;                    // the same for the tempo (BPM, "86 BPM" in the words, or the DAW's)
         // Your chords changed in the sections named like `section` (`before` and `after`: a chord per bar): your own
         // notes there follow them, in every part's pattern those sections play (not the drums; not `except`, the part
         // open in the piano roll, which follows in its own editor). Song Savant's parts follow the chords by themselves.

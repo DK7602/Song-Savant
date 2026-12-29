@@ -31,6 +31,7 @@ namespace ss
         bool guessed = false;         // its kind was guessed from its name
         bool atHome = false;          // away (the laptop): from the home computer's list, and not on this computer
         juce::String location;        // file path or MediaBay address, for reference
+        juce::StringArray pads;       // a Groove Grabber kit: the sounds it has, by Groove Grabber's ids ("kick", "kick2", "perc1"...)
         juce::String searchText;      // everything above in lower case, words separated by single spaces, for searching
         juce::String stylesText;      // the styles in lower case
     };

@@ -31,6 +31,10 @@ namespace ss
     // shows it; `notKnown` is the first word it couldn't read (empty when it read them all)
     juce::StringArray chordsFromTyped (const juce::String&, juce::String& notKnown);
 
+    // The key a progression is in (1.25.0): the key whose notes the chords use, its home chord there (more so first or
+    // last) and its V chord: Fm9 Bb13 Ebmaj9 Cm9 is Eb major. 0..11 major, 12..23 minor; -1 with no chords.
+    int keyOfChords (const std::vector<Chord>&);
+
     // A progression typed in with how long each chord lasts (1.24.3). Each chord is a bar ("the rest of its bar": beats
     // 0) unless it says otherwise: beats in brackets after it ("Cm9 (1) Dm7b5 (1) Bb7 (2)", "(2 beats)"), or bar lines
     // ("Fm9 | Bb13 | Cm9 Dm7b5 Bb7"), where the chords in a bar share its 4 beats: 2 chords 2 each, 3 chords 1, 1 and 2,
@@ -95,6 +99,8 @@ namespace ss
     {
         std::map<juce::String, int> notes;  // "kick" -> 36, "snare" -> 38...
         juce::String source = "General MIDI";
+        juce::StringArray rows;             // the kit's own drums, top to bottom (lane ids; empty: Song Savant's usual rows)
+        std::map<juce::String, juce::String> names;    // a drum's name on this kit ("perc" -> "Perc 1")
         int note (const juce::String& lane) const;
     };
     DrumNotes generalMidiDrums();

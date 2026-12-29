@@ -78,6 +78,8 @@ For example: "modern country like Morgan Wallen, warm, 120 BPM in A minor".
 | Style | "Style: any", or one of the genre's styles (Modern Nashville, Atlanta Trap, Ambient Worship...) |
 | Key | "Key: from my words", or pick a key. The starter parts are written in it. A key on a black note is in the list under both its names (C# Major and Db Major, D# Minor and Eb Minor...): pick the one you write, and the chords are spelled to match. |
 | BPM | Type a tempo, or leave it empty to use the description's (or the style's usual tempo) |
+
+**Changing the key or tempo later:** once you have palettes, a new **Key** takes effect the moment you pick it, and a new **BPM** when you press Enter or click away. Your sounds stay as they are (FIND MY SOUNDS would find new ones). Song Savant's parts move to the new key, and so do notes of yours written over its chords. Chords you typed or picked yourself stay as they are, and so do your notes under them. The line under the boxes says what the song is now ("Now Eb Major, 86 BPM..."). With no key of yours (no Key picked, none in your words), Song Savant picks one for the style, and with no tempo, the style's usual tempo: set yours here before you send the song to Groove Grabber.
 | KEY COMPASS | Take the key, tempo, sections and chords from a Key Compass song (see Working with Key Compass) |
 | SAVE SONG | (under FIND MY SOUNDS) Keeps the whole song in FAVS, to open again later (see FAVS). Ctrl+S does it on any page. |
 
@@ -225,13 +227,14 @@ That's it. Within a few seconds the kit you saved appears on Song Savant's **dru
 **Good to know**
 
 - Groove Grabber can be the app or the plug-in in your DAW. If it wasn't open when you sent the song, the song waits in Groove Grabber's **IMPORT SONG** menu, under FROM SONG SAVANT (its BUILD page offers it for a day).
-- Song Savant sends the key the starter parts use, even when it picked the key for you, so the 808 always matches your parts.
+- Song Savant sends your key (the Key box, or your words). With no key of yours, it sends the key **the chords you typed** are in (Fm9 Bb13 Ebmaj9 Cm9: Eb Major), or else the key it picked for the starter parts, so the 808 matches. When the key or tempo it sends is its own pick, the note after SEND TO GROOVE GRABBER says so: set **Key** and **BPM** on the SONG page and send again. After typing chords in the piano roll, the line under it also says when they're in another key than the song's pick.
+- Groove Grabber still shows the older song? Click the **X** on its "Song Savant sent" bar, then send again.
 - Only a kit made for the song you sent goes on the drum card. Every other kit you save shows up among the drum choices, with your kits made for the song's style near the top.
 - The Groove Grabber plug-in itself stays among the drum choices, so you can build new kits any time.
 
 **Drum patterns both ways (Groove Grabber 1.0.21 or newer)**
 
-- **From Groove Grabber to Song Savant:** on Groove Grabber's SAUCE page, drag the groove's MIDI tag onto Song Savant: onto the drum card, a drums box on ARRANGE, or the drum piano roll. Each drum lands on its own row, the 808 too.
+- **From Groove Grabber to Song Savant:** on Groove Grabber's SAUCE page, drag the groove's MIDI tag onto Song Savant: onto the drum card, a drums box on ARRANGE, or the drum piano roll. Each drum lands on its own row, the 808 and a bigger kit's second sounds (Kick 2, Snare 2...) too. With your Groove Grabber kit on the drum card, the piano roll's rows are that kit's sounds with their keys (Kick C1 (36), 808 E2 (52)...), the same as on SAUCE.
 - **From Song Savant to Groove Grabber:** drag the drum piano roll's drag tag (or a drums box on ARRANGE) onto Groove Grabber's SAUCE page. It becomes one of **MY GROOVES**, ready to play on your kit, edit on the grid and save. Groove Grabber keeps up to four bars, lined up to 16ths.
 - If one app is the plug-in in your DAW, drag the pattern into the DAW first, then from the DAW's track onto the other app (or drop the .mid file from the folder it's in).
 
@@ -347,6 +350,8 @@ The piano roll is where you change a part note by note, or write your own from a
 - **Left-click** an empty spot: a new note, starting where the arrow's tip clicks (to the snap), as long as the last one you made. You hear it.
 - **Right-click** selects: a note (Shift adds it to the others), or **drag with the right button** on an empty spot for a box round several. Right-drag a selected note to move them all.
 - **Drag** a note to move it; **drag either end** (the left or the right) to make it start earlier or later, or end earlier or later.
+- **Ctrl + drag** (or **Alt + drag**, as in Cubase) a selected note, with either button, to **copy** the highlighted notes or chords to where you let go: the ones you had stay where they were, and the copy is selected, ready to drag again. You can press Ctrl or let it go while you drag (a copy, or a move). Copied chords rename the strip along the top, the same as a paste. Let go where you started and nothing is copied. One UNDO takes the copy back.
+- **Past the edge, it scrolls.** Drag a box, notes, a note's end, the playhead or the loop's ends past the edge of the grid and it scrolls that way (up and down too, for notes and boxes); the further past, the faster. Hold the mouse still out there and it keeps going. A box keeps everything from where you started, even once that's out of sight.
 - **Double-click** a note to delete it (or press Delete for the selected ones). With **ERASE** picked, a normal click deletes.
 - **Ctrl + drag** (or **SELECT**) on an empty spot also draws a box. Dragging a selected note moves them all.
 - **NATURALIZE** (the button under VELOCITY, bottom left) makes how hard the notes play sound like a player: the first beat of each bar a little harder, the other beats a touch harder, the notes between them softer, and every note a little different, around how loud they are now. It works on the selected notes, or all of them. Click it again for another take; UNDO goes back.
@@ -399,7 +404,10 @@ Click **STAMP CHORDS** again (or DRAW) to go back to single notes.
 
 **Drums in the piano roll**
 
-Open the drum card's **EDIT** (or double-click a drums box on ARRANGE) and the keyboard becomes a list of drums, a row each, top to bottom: Crash, Ride, Open Hat, Closed Hat, Pedal Hat, High / Mid / Low Tom, Clap, Snare, Rim, Kick, 808, Shaker, Perc. Click a row to hear that drum.
+Open the drum card's **EDIT** (or double-click a drums box on ARRANGE) and the keyboard becomes a list of drums, a row each. Each row says the drum and, on the right, the key it plays in your DAW ("C1 (36)": the note's name the way Cubase says it, then its number), so you can see which pad each row hits. Click a row to hear that drum.
+
+- **With a Groove Grabber kit on the drum card**, the rows are that kit's own sounds, in Groove Grabber's order and with its names: Kick, Kick 2, 808, Snare, Snare 2, Clap, Rim, Closed Hat, Pedal Hat, Open Hat, Crash, Ride, the toms, Perc 1 to 4, FX 1 to 4 (only the ones the kit has). The keys are Groove Grabber's pads (Kick C1 (36), 808 E2 (52), Kick 2 A#2 (58)...), the same as its SAUCE page.
+- **With any other kit**, the rows are the usual ones, top to bottom: Crash, Ride, Open Hat, Closed Hat, Pedal Hat, High / Mid / Low Tom, Clap, Snare, Rim, Kick, 808, Shaker, Perc. A pattern with a second sound (a Kick 2 dropped in from Groove Grabber) shows that row too, under them; it plays on the kit's kick (or snare, hat...).
 
 - Click to add a hit, drag to move it (up and down goes a row at a time: from the snare to the clap, say), double-click to delete, right-click to select. The arrow keys move the selected hits a row.
 - Hits start as 16ths. Velocity, copy, paste, duplicate and undo work the same as for the other parts.
@@ -417,7 +425,7 @@ Drag a MIDI file (.mid) onto Song Savant and it becomes your pattern:
 
 A gold dashed line shows where it will land. A line under the title says what came in ("Dropped ...: 24 notes from bar 1"). **Ctrl+Z puts it back**, all in one step.
 
-For the drums, Song Savant works out which note is which drum: Groove Grabber's pads, the usual General MIDI layout, and the kits you made drum maps for. Files from Groove Grabber and Song Savant say which layout they use, so the 808 and the percussion land on the right rows. Groove Grabber's bigger kits (23 or 32 sounds, Groove Grabber 1.0.26 or newer) have second sounds: a second kick, 808, hats, clap, rim, crash and ride land on those drums' rows, with the first ones. Groove Grabber's Song FX (1.0.31 or newer) land on the Perc row with its other effects. A hit Song Savant doesn't know is left out. A pattern shorter than the section fills only the bars it covers: copy it along with Ctrl+D, or drop it again further on.
+For the drums, Song Savant works out which note is which drum: Groove Grabber's pads, the usual General MIDI layout, and the kits you made drum maps for. Files from Groove Grabber and Song Savant say which layout they use, so the 808 and the percussion land on the right rows. Groove Grabber's bigger kits (23 or 32 sounds, Groove Grabber 1.0.26 or newer) have second sounds: Kick 2, 808 2, Snare 2, Clap 2, Rim 2, the second hats, crash, ride and toms, Perc 3 and 4 and FX 1 to 4 each land on their own row, and drag back out on their own pads. Groove Grabber's Song FX (1.0.31 or newer) get their own rows too (Song FX 1 to 8). A hit Song Savant doesn't know is left out. A pattern shorter than the section fills only the bars it covers: copy it along with Ctrl+D, or drop it again further on.
 
 **What happens to your notes**
 
@@ -688,6 +696,7 @@ In Cubase (or any VST3 DAW), add Song Savant on an instrument track: it's in the
 | The drum card shows loops or single drums | Your library may have few full kits for that style. Look further through the choices, send the song to Groove Grabber, or use an Analog Lab or HALion kit (MAKE A DRUM MAP names its pads). |
 | The drum part plays the wrong drums | Check which notes it uses (hover the drum card's MIDI tag). For Analog Lab and HALion kits, click MAKE A DRUM MAP on the drum card. |
 | Cubase freezes when you quit after using Groove Grabber | Install Groove Grabber 1.0.15 or newer. If it still happens, force-close Cubase and send Documents\Groove Grabber\Groove Grabber log.txt: its last lines show where it got stuck. |
+| Groove Grabber got the wrong key or tempo | Song Savant sends your Key and BPM from the SONG page. With none set it sends the key of the chords you typed, or its own pick for the style (the note after SEND says so). Set Key and BPM on the SONG page, then send again; if Groove Grabber still shows the old song, click the X on its "Song Savant sent" bar first. |
 | Your Groove Grabber kit didn't land on the drum card | Click **SAVE KIT** in Groove Grabber on the kit you like (USE IT AND BUILD only builds the kits). Song Savant needs to be open when you click SAVE KIT, and the kit has to be built for the song you sent. Saved kits always show up among the drum choices. |
 | In the piano roll, Space or Ctrl+C work Cubase instead of Song Savant | Click the piano roll's grid first, so Song Savant's window has the keyboard. |
 | Nothing plays when I click play | In the app: Options (top left) > Audio/MIDI Settings, and pick your output. In Cubase: check Song Savant's track isn't muted or turned down. |
@@ -749,7 +758,8 @@ In Cubase (or any VST3 DAW), add Song Savant on an instrument track: it's in the
 | Use one section's chords in others | The piano roll: click the chords along the top, Copy these chords to... (or ARRANGE: right-click the section, Copy its chords to...) |
 | A sound that isn't in your library | SONG: NOT IN MY LIBRARY? (or LIBRARY: NOT IN MY LIBRARY) |
 | The same change in every chorus | Edit the Chorus pattern once (MAKE ONE DIFFERENT for one that isn't) |
-| Copy notes | The piano roll: select, Ctrl+C, then Ctrl+V (another bar, section or part) |
+| Copy notes | The piano roll: select, Ctrl+C, then Ctrl+V (another bar, section or part); or Ctrl + drag the selected notes where they should go |
+| Change the key or tempo, keeping your sounds | SONG: pick the Key, or type the BPM and press Enter (no need for FIND MY SOUNDS) |
 | Place whole chords | The piano roll: STAMP CHORDS, pick THIS BAR (or a chord), click the grid |
 | Strum, arpeggiate, quantize, humanize... | The piano roll's panel on the right (the selected notes, or all of them) |
 | Another take on one part | The piano roll: A NEW IDEA FOR THIS PART |

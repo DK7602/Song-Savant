@@ -596,6 +596,38 @@ namespace ss
     }
 
     //==============================================================================
+    int keyOfChords (const std::vector<Chord>& chords)
+    {
+        if (chords.empty()) return -1;
+        int best = -1;
+        double bestScore = -1.0e9;
+        for (int key = 0; key < 24; ++key)
+        {
+            const bool minor = key >= 12;
+            const int tonic = key % 12;
+            // the key's notes (a minor key's raised 7th counts: its V chord is major)
+            static const int majorSteps[] = { 0, 2, 4, 5, 7, 9, 11 }, minorSteps[] = { 0, 2, 3, 5, 7, 8, 10, 11 };
+            bool inKey[12] = {};
+            if (minor) for (int st : minorSteps) inKey[(tonic + st) % 12] = true;
+            else for (int st : majorSteps) inKey[(tonic + st) % 12] = true;
+            double score = 0.0;
+            for (size_t i = 0; i < chords.size(); ++i)
+            {
+                const auto& c = chords[i];
+                for (int pc : c.pitchClasses()) score += inKey[pc] ? 1.0 : -1.5;
+                const auto has = [&c] (int interval) { return std::find (c.intervals.begin(), c.intervals.end(), interval) != c.intervals.end(); };
+                const bool majorThird = has (4), minorThird = has (3) && ! has (4);
+                const int root = mod12 (c.root);
+                if (root == tonic && (minor ? minorThird : majorThird))
+                    score += (i == 0 || i + 1 == chords.size()) ? 4.0 : 2.0;      // its home chord (first or last: more so)
+                if (root == (tonic + 7) % 12 && majorThird) score += 1.5;         // its V chord
+            }
+            if (minor) score -= 0.25;                     // a tie (the same notes): the major key
+            if (score > bestScore) { bestScore = score; best = key; }
+        }
+        return best;
+    }
+
     std::vector<int> Chord::pitchClasses() const
     {
         std::vector<int> v;

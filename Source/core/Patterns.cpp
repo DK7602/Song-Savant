@@ -18,6 +18,13 @@ namespace ss
     }
 
     //==============================================================================
+    std::vector<std::pair<juce::String, juce::String>> PatternBook::names() const
+    {
+        std::vector<std::pair<juce::String, juce::String>> out;
+        for (auto& [k, p] : patterns) out.push_back ({ k.upToFirstOccurrenceOf ("|", false, false), k.fromFirstOccurrenceOf ("|", false, false) });
+        return out;
+    }
+
     const Pattern* PatternBook::find (const juce::String& role, const juce::String& name) const
     {
         auto it = patterns.find (keyFor (role, name));

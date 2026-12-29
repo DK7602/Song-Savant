@@ -378,8 +378,11 @@ namespace ss::ui
                 keyBox.addItem (keyName (k, KeySpelling::flats), keyItemId (k, KeySpelling::flats));
             }
         }
+        keyBox.onChange = [this] { applyKeyAndTempo(); };
         addAndMakeVisible (keyBox);
 
+        bpmBox.onReturnKey = [this] { applyKeyAndTempo(); };
+        bpmBox.onFocusLost = [this] { applyKeyAndTempo(); };
         bpmBox.setTextToShowWhenEmpty ("BPM", pal().dim);
         bpmBox.setInputRestrictions (3, "0123456789");
         bpmBox.setFont (sans (15.0f));
@@ -520,9 +523,39 @@ namespace ss::ui
         f.bpm = bpmBox.getText().getIntValue();
     }
 
+    void SongPage::applyKeyAndTempo()
+    {
+        auto& song = proc.song;
+        if (song.palettes.empty()) return;                   // nothing found yet: FIND MY SOUNDS reads them
+        auto& f = song.form;
+        auto spelling = f.keySpelling;
+        const int key = keyFromItem (keyBox.getSelectedId(), spelling);
+        const int bpm = bpmBox.getText().getIntValue();
+        if (key == f.key && spelling == f.keySpelling && bpm == (int) f.bpm) return;
+        const int before = song.partsPlan().key;
+        f.key = key;
+        f.keySpelling = spelling;
+        f.bpm = bpm;
+        song.brief = song.makeBrief();
+        const auto plan = song.partsPlan();
+        song.keyChanged (before, plan.key);
+        status = "Now " + plan.keyText() + ", " + juce::String (juce::roundToInt (plan.bpm)) + " BPM. Your sounds, and chords you typed, stay as they are.";
+        if (onSongChanged) onSongChanged();
+        refresh();
+    }
+
+    void SongPage::pickKeyAndTempo (int key, KeySpelling spelling, int bpm)
+    {
+        keyBox.setSelectedId (key < 0 ? 1 : keyItemId (key, spelling), juce::dontSendNotification);
+        bpmBox.setText (bpm > 0 ? juce::String (bpm) : juce::String(), false);
+        applyKeyAndTempo();
+    }
+
     void SongPage::find()
     {
+        const int keyBefore = proc.song.partsPlan().key;
         readForm();
+        proc.song.keyChanged (keyBefore, proc.song.partsPlan().key);     // your notes under chords you typed stay
         if (catalog == nullptr)
         {
             status = proc.catalog.isBuilding() ? "Still reading your libraries: try again in a moment." : "Your libraries haven't been read yet.";
@@ -741,15 +774,25 @@ namespace ss::ui
         const auto file = ss::sendToGrooveGrabber (proc.song, drums);
         const auto name = songNameFor (proc.song);
         const auto plan = proc.song.partsPlan();
-        const auto what = "\"" + name + "\" (" + plan.keyText() + ", " + juce::String (juce::roundToInt (plan.bpm)) + " BPM)";
+        const auto [key, spelling] = keyForGrooveGrabber (proc.song);
+        const auto keyText = keyName (key, spelling), bpmText = juce::String (juce::roundToInt (plan.bpm)) + " BPM";
+        const auto what = "\"" + name + "\" (" + keyText + ", " + bpmText + ")";
+        // what you didn't give: Song Savant's picks (the key of your chords counts as yours)
+        juce::StringArray picked;
+        if (! proc.song.tempoGiven()) picked.add (bpmText);
+        if (! plan.keyGiven && proc.song.ownChordsKey() < 0) picked.add (keyText);
+        const auto picks = picked.isEmpty() ? juce::String()
+                                            : " " + picked.joinIntoString (" and ") + (picked.size() > 1 ? " are" : " is")
+                                                  + " Song Savant's pick for the style: to send yours, set Key and BPM above and send again.";
         if (file != juce::File()) sentAt = juce::Time::getCurrentTime();
         if (file == juce::File())
             copiedNote = "Couldn't save the song for Groove Grabber in " + grooveGrabberSongsFolder().getFullPathName() + ".";
         else if (! grooveGrabberInstalled())
-            copiedNote = "Saved " + what + " for Groove Grabber. It isn't installed on this computer yet: once it is, the song is in its IMPORT SONG menu.";
+            copiedNote = "Saved " + what + " for Groove Grabber. It isn't installed on this computer yet: once it is, the song is in its IMPORT SONG menu."
+                         + picks;
         else
             copiedNote = "Sent " + what + ". In Groove Grabber click USE IT AND BUILD, then SAVE KIT on the kit you like: "
-                         "that kit comes back here on the drum card.";
+                         "that kit comes back here on the drum card." + picks;
         repaint();
         return file;
     }

@@ -16,12 +16,16 @@ namespace ss
     juce::String songNameFor (const SongSession&);         // the Key Compass song's name, or a short name from the description
     // The words sent as the song's description: yours, with the tempo and key the parts are in when they don't say them
     // ("dark trap, moody, 142 BPM in F minor"), so Groove Grabber's YOUR SONG box shows them (1.24.5)
+    // The key Groove Grabber gets (1.25.0): yours (the SONG page's Key or the words), else the key of the chords you
+    // typed or picked, else Song Savant's pick. Spelled the way your chords are (Eb, not D#).
+    std::pair<int, KeySpelling> keyForGrooveGrabber (const SongSession&);
     juce::String wordsForGrooveGrabber (const SongSession&);
     juce::var songForGrooveGrabber (const SongSession&, const juce::String& drums);
     juce::File sendToGrooveGrabber (const SongSession&, const juce::String& drums);   // the file written (none if it failed)
 
     // ---- kits saved in Groove Grabber (readGrooveGrabberKits and isGrooveGrabberKit are in Catalog.h)
-    DrumNotes grooveGrabberDrums();
+    // Groove Grabber's pads; with a kit's sounds (`pads`, its ids), the piano roll's rows are that kit's own, in its order
+    DrumNotes grooveGrabberDrums (const juce::StringArray& pads = {});
     // one kit file; songDescription: the description of the song Groove Grabber built it for
     std::optional<Sound> grooveGrabberKitFromFile (const juce::File&, juce::String* songDescription = nullptr);
 

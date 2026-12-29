@@ -39,6 +39,29 @@ namespace ss
         return name.substring (0, 60).trim();
     }
 
+    std::pair<int, KeySpelling> keyForGrooveGrabber (const SongSession& song)
+    {
+        const auto plan = song.partsPlan();
+        if (plan.keyGiven) return { plan.key, plan.spelling };
+        if (const int k = song.ownChordsKey(); k >= 0)
+        {
+            int sharps = 0, flats = 0;
+            for (auto& s : song.arrangement.sections)
+            {
+                juce::StringArray names;
+                if (s.ownChords) names = s.chords;
+                for (auto& [beat, name] : s.beatChords) names.add (name);
+                for (auto& n : names)
+                {
+                    if (n.length() > 1 && n[1] == '#') ++sharps;
+                    if (n.length() > 1 && n[1] == 'b') ++flats;
+                }
+            }
+            return { k, flats > sharps ? KeySpelling::flats : sharps > flats ? KeySpelling::sharps : KeySpelling::usual };
+        }
+        return { plan.key, plan.spelling };
+    }
+
     juce::String wordsForGrooveGrabber (const SongSession& song)
     {
         auto words = song.form.description.trim();
@@ -51,7 +74,8 @@ namespace ss
         const bool saysKey = parseKey (words) >= 0;
         juce::String add;
         if (! saysTempo) add << juce::roundToInt (plan.bpm) << " BPM";
-        if (! saysKey) add << (add.isEmpty() ? "" : " ") << "in " << plan.keyText().replace (" Minor", " minor").replace (" Major", " major");
+        const auto [key, spelling] = keyForGrooveGrabber (song);
+        if (! saysKey) add << (add.isEmpty() ? "" : " ") << "in " << keyName (key, spelling).replace (" Minor", " minor").replace (" Major", " major");
         if (add.isEmpty()) return words;
         return words.isEmpty() ? add : words + ", " + add;
     }
@@ -69,9 +93,10 @@ namespace ss
         o->setProperty ("genre", genreId (b.genre));
         o->setProperty ("style", b.style() != nullptr && ! b.style()->isGeneral() ? b.styleId : juce::String());
         o->setProperty ("era", b.era);
-        // the key and tempo the starter parts are in (when no key was given, the one Song Savant picked for them)
-        o->setProperty ("key", plan.key);
-        o->setProperty ("keyName", plan.keyText());
+        // the key (yours; or when you gave none, the key of the chords you typed, or the one Song Savant picked) and tempo
+        const auto [key, spelling] = keyForGrooveGrabber (song);
+        o->setProperty ("key", key);
+        o->setProperty ("keyName", keyName (key, spelling));
         o->setProperty ("bpm", juce::roundToInt (plan.bpm));
         juce::Array<juce::var> sections;
         for (auto& s : song.arrangement.sections)
@@ -155,6 +180,8 @@ namespace ss
         if (const int era = (int) v["era"]; v.hasProperty ("era") && era >= 0 && era < numEras)
             s.styles.add (eraName (era));
         s.character = characterWords (v["target"]);
+        for (auto& [id, slot] : slots->getProperties())         // the sounds it has (a locked empty pad isn't one)
+            if (slot["path"].toString().isNotEmpty()) s.pads.add (id.toString());
         const auto eight = slots->getProperty ("808");
         if (eight.isObject() && eight["path"].toString().isNotEmpty()) s.character.add ("808");
         s.description = v["blurb"].toString();
@@ -286,13 +313,47 @@ namespace ss
 
     bool isGrooveGrabberKit (const Sound& s)   { return s.source == "Groove Grabber"; }
 
-    DrumNotes grooveGrabberDrums()
+    DrumNotes grooveGrabberDrums (const juce::StringArray& pads)
     {
         DrumNotes d;
         d.source = "Groove Grabber's pads";
         d.notes = { { "kick", 36 }, { "rim", 37 }, { "snare", 38 }, { "clap", 39 }, { "hat", 42 }, { "pedalhat", 44 },
                     { "openhat", 46 }, { "tomlow", 43 }, { "tommid", 47 }, { "tomhigh", 50 }, { "crash", 49 }, { "ride", 51 },
-                    { "808", 52 }, { "perc", 53 }, { "shaker", 54 } };
+                    { "808", 52 }, { "perc", 53 }, { "shaker", 54 },
+                    // (1.25.0) every other pad: Snare 2 and the second toms on 40, 41, 45, 48 (a smaller kit plays its snare
+                    // and toms there), Perc 3 and FX 1-2, the bigger kits' second sounds (58-68), the song's FX (69-76)
+                    { "snare2", 40 }, { "tomlow2", 41 }, { "tommid2", 45 }, { "tomhigh2", 48 }, { "perc3", 55 }, { "fx1", 56 },
+                    { "fx2", 57 }, { "kick2", 58 }, { "8082", 59 }, { "hat2", 60 }, { "openhat2", 61 }, { "fx3", 62 },
+                    { "clap2", 63 }, { "rim2", 64 }, { "crash2", 65 }, { "ride2", 66 }, { "perc4", 67 }, { "fx4", 68 } };
+        for (int i = 1; i <= 8; ++i) d.notes["songfx" + juce::String (i)] = 68 + i;
+
+        // the rows: the kit's sounds in Groove Grabber's order, named as Groove Grabber names them (its slot id, our lane, its name)
+        struct Pad { const char* slot; const char* lane; const char* name; };
+        static const Pad order[] = {
+            { "kick", "kick", "Kick" },          { "kick2", "kick2", "Kick 2" },        { "808", "808", "808" },
+            { "8082", "8082", "808 2" },         { "snare", "snare", "Snare" },         { "snare2", "snare2", "Snare 2" },
+            { "clap", "clap", "Clap" },          { "clap2", "clap2", "Clap 2" },        { "rim", "rim", "Rim" },
+            { "rim2", "rim2", "Rim 2" },         { "closedhat", "hat", "Closed Hat" },  { "closedhat2", "hat2", "Closed Hat 2" },
+            { "closedhat", "pedalhat", "Pedal Hat" },                                   { "openhat", "openhat", "Open Hat" },
+            { "openhat2", "openhat2", "Open Hat 2" }, { "crash", "crash", "Crash" },    { "crash2", "crash2", "Crash 2" },
+            { "ride", "ride", "Ride" },          { "ride2", "ride2", "Ride 2" },        { "tomlow", "tomlow", "Tom Low" },
+            { "tomlow2", "tomlow2", "Tom Low 2" }, { "tommid", "tommid", "Tom Mid" },   { "tommid2", "tommid2", "Tom Mid 2" },
+            { "tomhigh", "tomhigh", "Tom High" }, { "tomhigh2", "tomhigh2", "Tom High 2" }, { "perc1", "perc", "Perc 1" },
+            { "perc2", "shaker", "Perc 2" },     { "perc3", "perc3", "Perc 3" },        { "perc4", "perc4", "Perc 4" },
+            { "fx1", "fx1", "FX 1" },            { "fx2", "fx2", "FX 2" },              { "fx3", "fx3", "FX 3" },
+            { "fx4", "fx4", "FX 4" },
+            { "songfx1", "songfx1", "Song FX 1" }, { "songfx2", "songfx2", "Song FX 2" }, { "songfx3", "songfx3", "Song FX 3" },
+            { "songfx4", "songfx4", "Song FX 4" }, { "songfx5", "songfx5", "Song FX 5" }, { "songfx6", "songfx6", "Song FX 6" },
+            { "songfx7", "songfx7", "Song FX 7" }, { "songfx8", "songfx8", "Song FX 8" } };
+        // (no kit file to read, or the plug-in itself: the 17-sound kit's pads)
+        static const juce::StringArray usual { "kick", "808", "snare", "clap", "rim", "closedhat", "openhat", "crash", "ride",
+                                               "tomlow", "tommid", "tomhigh", "perc1", "perc2", "perc3", "fx1", "fx2" };
+        const auto& has = pads.isEmpty() ? usual : pads;
+        for (auto& p : order)
+        {
+            d.names[p.lane] = p.name;
+            if (has.contains (p.slot)) d.rows.add (p.lane);
+        }
         return d;
     }
 }

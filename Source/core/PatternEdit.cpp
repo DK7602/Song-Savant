@@ -635,6 +635,24 @@ namespace ss
     {
         dragFrom = items;
         dragging = true;
+        copying = false;
+    }
+
+    void PatternEditor::setDragCopy (bool on)
+    {
+        if (! dragging) beginDrag();
+        if (on == copying) return;
+        copying = on;
+        // the ones that stay: after the others, so the selected notes (the ones that move) keep their places
+        items.resize (dragFrom.size());
+        if (on)
+            for (auto& i : dragFrom)
+                if (i.selected)
+                {
+                    auto stay = i;
+                    stay.selected = false;
+                    items.push_back (stay);
+                }
     }
 
     void PatternEditor::dragMove (double beats, int up)
@@ -715,6 +733,14 @@ namespace ss
     {
         if (! dragging) return false;
         dragging = false;
+        if (copying)
+        {
+            copying = false;
+            bool moved = false;
+            for (size_t k = 0; k < dragFrom.size() && k < items.size(); ++k)
+                moved = moved || (dragFrom[k].selected && ! (dragFrom[k].n == items[k].n));
+            if (! moved) items = dragFrom;                 // let go where it started: no copy on top of itself
+        }
         bool same = dragFrom.size() == items.size();
         for (size_t k = 0; same && k < items.size(); ++k) same = dragFrom[k].n == items[k].n;
         if (same) return false;
