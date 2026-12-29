@@ -740,13 +740,16 @@ namespace ss::ui
             drums = catalog->sounds[(size_t) s->current().sound].name;
         const auto file = ss::sendToGrooveGrabber (proc.song, drums);
         const auto name = songNameFor (proc.song);
+        const auto plan = proc.song.partsPlan();
+        const auto what = "\"" + name + "\" (" + plan.keyText() + ", " + juce::String (juce::roundToInt (plan.bpm)) + " BPM)";
         if (file != juce::File()) sentAt = juce::Time::getCurrentTime();
         if (file == juce::File())
             copiedNote = "Couldn't save the song for Groove Grabber in " + grooveGrabberSongsFolder().getFullPathName() + ".";
         else if (! grooveGrabberInstalled())
-            copiedNote = "Saved \"" + name + "\" for Groove Grabber. It isn't installed on this computer yet: once it is, the song is in its IMPORT SONG menu.";
+            copiedNote = "Saved " + what + " for Groove Grabber. It isn't installed on this computer yet: once it is, the song is in its IMPORT SONG menu.";
         else
-            copiedNote = "Sent \"" + name + "\". In Groove Grabber click USE IT, then SAVE KIT on the one you like: it comes back here on the drum card.";
+            copiedNote = "Sent " + what + ". In Groove Grabber click USE IT AND BUILD, then SAVE KIT on the kit you like: "
+                         "that kit comes back here on the drum card.";
         repaint();
         return file;
     }

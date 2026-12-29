@@ -688,6 +688,12 @@ Built in steps, each one a build the owner can try:
     for a chord with stray notes still uses only the plain kinds (a C with a stray F is C, not Cadd11).
   - START OVER at the bottom of the menu: "Clear the chords I picked" (what "All of Song Savant's chords" was) and
     "Clear them and this part's notes" (`clearChordsAndNotes`, UNDO brings the notes back).
+- **The key and tempo show in Groove Grabber's words** *(1.24.5; the owner: "it doesnt send the key, bpm, and when i
+  click use it it doesnt appear in song savant")*: they were sent all along (Groove Grabber's KEY and BPM boxes), but its
+  YOUR SONG box showed only the words. `wordsForGrooveGrabber` sends the description with the tempo and key the parts
+  are in ("..., 142 BPM in F minor") when the words don't say them, so they show there; `newKitForSong` matches a kit
+  saved with either wording. The message after sending names the key and tempo and the two clicks (USE IT AND BUILD,
+  then SAVE KIT): only a saved kit comes back.
 - **A few chords in a bar, typed** *(1.24.4; the owner: "the last bar was supposed to be Cm9 (1 beat), Dm7b5 (1 beat),
   Bb7 (2 beats) to make a full bar")*: `chordsWithBeats` reads beats in brackets after a chord ("(1)", "(2 beats)";
   written onto a chord only 1..4, so C7(9) stays a chord) and bar lines (chords sharing a bar split its 4 beats: 2+2,

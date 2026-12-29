@@ -14,6 +14,9 @@ namespace ss
     juce::File grooveGrabberSongsFolder();                 // Documents/Song Savant/Songs
     bool grooveGrabberInstalled();                         // its Documents folder is there
     juce::String songNameFor (const SongSession&);         // the Key Compass song's name, or a short name from the description
+    // The words sent as the song's description: yours, with the tempo and key the parts are in when they don't say them
+    // ("dark trap, moody, 142 BPM in F minor"), so Groove Grabber's YOUR SONG box shows them (1.24.5)
+    juce::String wordsForGrooveGrabber (const SongSession&);
     juce::var songForGrooveGrabber (const SongSession&, const juce::String& drums);
     juce::File sendToGrooveGrabber (const SongSession&, const juce::String& drums);   // the file written (none if it failed)
 

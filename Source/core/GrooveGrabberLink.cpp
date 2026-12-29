@@ -39,6 +39,23 @@ namespace ss
         return name.substring (0, 60).trim();
     }
 
+    juce::String wordsForGrooveGrabber (const SongSession& song)
+    {
+        auto words = song.form.description.trim();
+        while (words.endsWithChar ('.') || words.endsWithChar (',')) words = words.dropLastCharacters (1).trimEnd();
+        const auto plan = song.partsPlan();
+        // what the words say already (a tempo or key you typed stays as you typed it)
+        const auto said = readBrief (words, std::nullopt, {});
+        bool saysTempo = false;
+        for (auto& u : said.understood) saysTempo = saysTempo || u.endsWith (" BPM");
+        const bool saysKey = parseKey (words) >= 0;
+        juce::String add;
+        if (! saysTempo) add << juce::roundToInt (plan.bpm) << " BPM";
+        if (! saysKey) add << (add.isEmpty() ? "" : " ") << "in " << plan.keyText().replace (" Minor", " minor").replace (" Major", " major");
+        if (add.isEmpty()) return words;
+        return words.isEmpty() ? add : words + ", " + add;
+    }
+
     juce::var songForGrooveGrabber (const SongSession& song, const juce::String& drums)
     {
         const auto b = song.makeBrief();
@@ -48,7 +65,7 @@ namespace ss
         o->setProperty ("format", 1);
         o->setProperty ("version", SS_LINK_VERSION);
         o->setProperty ("name", songNameFor (song));
-        o->setProperty ("description", song.form.description);
+        o->setProperty ("description", wordsForGrooveGrabber (song));    // (with the tempo and key, so they show there)
         o->setProperty ("genre", genreId (b.genre));
         o->setProperty ("style", b.style() != nullptr && ! b.style()->isGeneral() ? b.styleId : juce::String());
         o->setProperty ("era", b.era);
@@ -212,7 +229,9 @@ namespace ss
         // the newest kit saved since the last look that was built for this song: Groove Grabber keeps the song's
         // description with each kit; or, if you sent this song to Groove Grabber, a kit saved after that
         // (file times can be whole seconds, so "after" allows one)
+        // (the words as you typed them, or as they were sent: with the tempo and key)
         const auto wanted = song.form.description.trim().toLowerCase();
+        const auto sentWords = wordsForGrooveGrabber (song).trim().toLowerCase();
         juce::String best;
         juce::int64 bestTime = -1;
         for (auto& entry : grooveGrabberKitFiles (kitsFolder))
@@ -224,7 +243,8 @@ namespace ss
             juce::String description;
             if (auto s = grooveGrabberKitFromFile (f, &description))
             {
-                const bool sameWords = wanted.isNotEmpty() && description.trim().toLowerCase() == wanted;
+                const auto theirs = description.trim().toLowerCase();
+                const bool sameWords = (wanted.isNotEmpty() && theirs == wanted) || (sentWords.isNotEmpty() && theirs == sentWords);
                 const bool afterSending = sentAt.toMilliseconds() > 0 && t + 1000 >= sentAt.toMilliseconds();
                 if (sameWords || afterSending)
                 {

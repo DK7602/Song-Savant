@@ -217,10 +217,10 @@ Groove Grabber builds drum kits from your own samples. The two apps work togethe
 **The whole trip, in three clicks**
 
 1. In Song Savant, click the **drum card**, then **SEND TO GROOVE GRABBER** (next to COPY NAME; it says "TO GROOVE GRABBER" when the window is narrow).
-2. In Groove Grabber, a bar under your description says **Song Savant sent "...": USE IT**. Click **USE IT**. Groove Grabber sets the genre, style, decade, key and tempo, and builds four kits, with the kick, 808 and toms tuned to your key.
+2. In Groove Grabber, a bar under your description says **Song Savant sent "...":** with the style, key and tempo. Click **USE IT AND BUILD**. Groove Grabber sets the genre, style, decade, key and tempo, and builds four kits, with the kick, 808 and toms tuned to your key. The key and tempo show in its top bar (KEY and BPM) and in the YOUR SONG box: Song Savant adds them to your words ("dark trap, moody, 142 BPM in F minor") when your words don't already say them.
 3. Listen to the four kits, then click **SAVE KIT** on the one you like (or its heart).
 
-That's it. Within a few seconds the kit you saved appears on Song Savant's **drum card** by itself, locked, in every palette. The starter drum parts and the ARRANGE page use it straight away. Keep Song Savant open while you save the kit.
+That's it. Within a few seconds the kit you saved appears on Song Savant's **drum card** by itself, locked, in every palette. The starter drum parts and the ARRANGE page use it straight away. Keep Song Savant open while you save the kit. **USE IT AND BUILD alone doesn't send anything back:** only the kit you save with SAVE KIT comes to Song Savant.
 
 **Good to know**
 
@@ -688,7 +688,7 @@ In Cubase (or any VST3 DAW), add Song Savant on an instrument track: it's in the
 | The drum card shows loops or single drums | Your library may have few full kits for that style. Look further through the choices, send the song to Groove Grabber, or use an Analog Lab or HALion kit (MAKE A DRUM MAP names its pads). |
 | The drum part plays the wrong drums | Check which notes it uses (hover the drum card's MIDI tag). For Analog Lab and HALion kits, click MAKE A DRUM MAP on the drum card. |
 | Cubase freezes when you quit after using Groove Grabber | Install Groove Grabber 1.0.15 or newer. If it still happens, force-close Cubase and send Documents\Groove Grabber\Groove Grabber log.txt: its last lines show where it got stuck. |
-| Your Groove Grabber kit didn't land on the drum card | Song Savant needs to be open when you click SAVE KIT, and the kit has to be built for the song you sent. Saved kits always show up among the drum choices. |
+| Your Groove Grabber kit didn't land on the drum card | Click **SAVE KIT** in Groove Grabber on the kit you like (USE IT AND BUILD only builds the kits). Song Savant needs to be open when you click SAVE KIT, and the kit has to be built for the song you sent. Saved kits always show up among the drum choices. |
 | In the piano roll, Space or Ctrl+C work Cubase instead of Song Savant | Click the piano roll's grid first, so Song Savant's window has the keyboard. |
 | Nothing plays when I click play | In the app: Options (top left) > Audio/MIDI Settings, and pick your output. In Cubase: check Song Savant's track isn't muted or turned down. |
 | Dragging MIDI into Cubase made a silent track | Drop it on the lane of a track that has the instrument, or set the new MIDI track's output to that instrument. |
@@ -722,7 +722,7 @@ In Cubase (or any VST3 DAW), add Song Savant on an instrument track: it's in the
 | Hear the whole song | ARRANGE: the gold play button (plays from the playhead) |
 | Move around the song | ARRANGE: to the start, rewind, fast forward, to the end; or click the bar ruler |
 | Stop here / go back | ARRANGE: Pause stays where it is; Stop goes back to where you started |
-| Drums from your own samples | Drum card, SEND TO GROOVE GRABBER, then USE IT and SAVE KIT in Groove Grabber |
+| Drums from your own samples | Drum card, SEND TO GROOVE GRABBER, then USE IT AND BUILD and SAVE KIT in Groove Grabber |
 | Start from a Key Compass song | KEY COMPASS on the SONG page |
 | Change who plays where | ARRANGE: click boxes; click a section's name for its menu |
 | Move a section | ARRANGE: drag its name left or right |

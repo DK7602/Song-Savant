@@ -1961,8 +1961,27 @@ namespace
             const auto v = juce::JSON::parse (f);
             check (v["app"] == "Song Savant" && v["name"] == "Back Roads" && v["genre"] == "country" && v["style"] == "country.modern"
                    && (int) v["key"] == 21 && (int) v["bpm"] == 92 && v["drums"] == "Nashville Knock", "the song: genre, style, key, tempo, drums");
-            check (v["description"].toString().contains ("Morgan Wallen") && juce::Time::fromISO8601 (v["sent"].toString()).toMilliseconds() > 0,
-                   "its description and when it was sent");
+            check (v["description"].toString() == "modern country like Morgan Wallen, warm, 92 BPM in A minor"
+                       && juce::Time::fromISO8601 (v["sent"].toString()).toMilliseconds() > 0,
+                   "its description, with the tempo and key so Groove Grabber's YOUR SONG shows them, and when it was sent: " + v["description"].toString());
+            {
+                // a tempo or key in your own words stays as you wrote it (nothing twice)
+                ss::SongSession words;
+                words.form.description = "dark trap, 140 bpm in Eb minor.";
+                words.form.key = -1;
+                words.form.bpm = 0;
+                const auto both = ss::wordsForGrooveGrabber (words);
+                words.form.description = "dark trap in Eb minor";
+                const auto tempoAdded = ss::wordsForGrooveGrabber (words);
+                words.form.description = {};
+                words.form.key = 15;
+                words.form.keySpelling = ss::KeySpelling::flats;
+                words.form.bpm = 70;
+                const auto none = ss::wordsForGrooveGrabber (words);
+                check (both == "dark trap, 140 bpm in Eb minor" && tempoAdded.startsWith ("dark trap in Eb minor, ") && tempoAdded.endsWith (" BPM")
+                           && none == "70 BPM in Eb minor",
+                       "only what the words don't say is added: " + both + " / " + tempoAdded + " / " + none);
+            }
             auto* secs = v["sections"].getArray();
             check (secs != nullptr && secs->size() == (int) song.arrangement.sections.size() && secs->size() > 2
                    && (*secs)[0]["name"] == song.arrangement.sections[0].name && (int) (*secs)[0]["bars"] > 0, "the arrangement's sections");
@@ -2017,6 +2036,20 @@ namespace
             check (ss::newKitForSong (dir, since, song, sentAt).isNotEmpty(), "...unless it was saved after this song was sent to Groove Grabber");
             check (ss::newKitForSong (dir, ss::grooveGrabberKitFiles (dir), song, sentAt).isEmpty(), "only kits saved since the last look");
             check (ss::newKitForSong (dir, since, song, sentAt + juce::RelativeTime::seconds (60)).isEmpty(), "and not ones saved before it was sent");
+
+            {
+                // Groove Grabber keeps the words it was sent (with the tempo and key) with the kit: still this song's
+                ss::SongSession sent;
+                sent.form.description = "late night drill";
+                sent.form.key = 17;
+                sent.form.bpm = 142;
+                const auto before = ss::grooveGrabberKitFiles (dir);
+                writeKit ("Night Shift", ss::wordsForGrooveGrabber (sent));
+                check (ss::wordsForGrooveGrabber (sent) == "late night drill, 142 BPM in F minor"
+                           && ss::newKitForSong (dir, before, sent) == "night shift|groove grabber|trap / drill kits",
+                       "a kit built from the words sent (with the tempo and key) comes back to this song: " + ss::newKitForSong (dir, before, sent));
+                dir.getChildFile ("Trap/Night Shift.ggkit").deleteFile();
+            }
 
             song.form.description = "modern trap";
             song.find (merged);
