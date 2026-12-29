@@ -327,14 +327,16 @@ namespace ss
                     { "clap2", 63 }, { "rim2", 64 }, { "crash2", 65 }, { "ride2", 66 }, { "perc4", 67 }, { "fx4", 68 } };
         for (int i = 1; i <= 8; ++i) d.notes["songfx" + juce::String (i)] = 68 + i;
 
-        // the rows: the kit's sounds in Groove Grabber's order, named as Groove Grabber names them (its slot id, our lane, its name)
+        // the rows: the kit's sounds in Groove Grabber's order, named as Groove Grabber names them (its slot id, our lane, its name).
+        // Not its Pedal Hat pad (44): that's the closed hat played softer in the exported files, not a sound of the kit
+        // (1.25.1; a pattern that uses it still gets the row, from drumRowsFor)
         struct Pad { const char* slot; const char* lane; const char* name; };
         static const Pad order[] = {
             { "kick", "kick", "Kick" },          { "kick2", "kick2", "Kick 2" },        { "808", "808", "808" },
             { "8082", "8082", "808 2" },         { "snare", "snare", "Snare" },         { "snare2", "snare2", "Snare 2" },
             { "clap", "clap", "Clap" },          { "clap2", "clap2", "Clap 2" },        { "rim", "rim", "Rim" },
             { "rim2", "rim2", "Rim 2" },         { "closedhat", "hat", "Closed Hat" },  { "closedhat2", "hat2", "Closed Hat 2" },
-            { "closedhat", "pedalhat", "Pedal Hat" },                                   { "openhat", "openhat", "Open Hat" },
+            { "openhat", "openhat", "Open Hat" },
             { "openhat2", "openhat2", "Open Hat 2" }, { "crash", "crash", "Crash" },    { "crash2", "crash2", "Crash 2" },
             { "ride", "ride", "Ride" },          { "ride2", "ride2", "Ride 2" },        { "tomlow", "tomlow", "Tom Low" },
             { "tomlow2", "tomlow2", "Tom Low 2" }, { "tommid", "tommid", "Tom Mid" },   { "tommid2", "tommid2", "Tom Mid 2" },

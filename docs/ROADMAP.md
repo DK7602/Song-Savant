@@ -688,6 +688,16 @@ Built in steps, each one a build the owner can try:
     for a chord with stray notes still uses only the plain kinds (a C with a stray F is C, not Cadd11).
   - START OVER at the bottom of the menu: "Clear the chords I picked" (what "All of Song Savant's chords" was) and
     "Clear them and this part's notes" (`clearChordsAndNotes`, UNDO brings the notes back).
+- **Ctrl-drag copies small selections too** *(1.25.1; the owner: "the ctrl or alt drag and copy worked on the whole
+  section but i cant get it to work on smaller sections")*: a press on a note picked move or stretch by where it landed
+  (each end's zone is up to 40% of the note), so a short note almost always stretched; and a Ctrl press in a gap (between
+  a chord's notes) started a new box. Now with Ctrl or Alt held a press on any note copies (never stretches), and so does
+  a press anywhere inside the highlighted notes' area (`Grid::selectedAround`: first start to last end, top row to
+  bottom row), with either button. Outside that area Ctrl + drag still draws a box.
+- **No Pedal Hat row for a Groove Grabber kit** *(1.25.1; the owner: "it all looks right but the pedal hat listed in
+  ss")*: Groove Grabber's pad 44 is its closed hat played softer in the exported files, not a kit sound, and its SAUCE
+  page doesn't list it, so `grooveGrabberDrums` leaves it out of the rows. A pattern with a hit there still gets the row
+  (`drumRowsFor` adds the lanes a pattern uses).
 - **The drum rows are your kit's; copy by dragging; the grid scrolls; Key and BPM at once** *(1.25.0; the owner: "the
   drum roll in arrange on ss doesnt match the drum kit from gg that was transferred to ss", "if i right click + hold
   ctrl and drag across timeline the highlighted notes/chords should paste to where i drag", "when i highlight or

@@ -3099,11 +3099,17 @@ namespace
                                                          "crash", "ride", "tomlow", "tommid", "tomhigh", "perc1", "perc2", "perc3", "perc4", "fx1", "fx4" });
             juce::StringArray names, keys;
             for (int n : ss::drumRowsFor (kit32)) { names.add (ss::drumRowName (kit32, n)); keys.add (ss::drumRowKey (kit32, n)); }
-            check (names.joinIntoString (",") == "Kick,Kick 2,808,Snare,Snare 2,Clap,Rim,Closed Hat,Pedal Hat,Open Hat,Crash,Ride,Tom Low,Tom Mid,"
+            check (names.joinIntoString (",") == "Kick,Kick 2,808,Snare,Snare 2,Clap,Rim,Closed Hat,Open Hat,Crash,Ride,Tom Low,Tom Mid,"
                                                   "Tom High,Perc 1,Perc 2,Perc 3,Perc 4,FX 1,FX 4"
-                       && keys[0] == "C1 (36)" && keys[1] == "A#2 (58)" && keys[2] == "E2 (52)" && keys[4] == "E1 (40)" && keys[15] == "F2 (53)"
-                       && keys[16] == "F#2 (54)" && keys[20] == "G#3 (68)",
+                       && keys[0] == "C1 (36)" && keys[1] == "A#2 (58)" && keys[2] == "E2 (52)" && keys[4] == "E1 (40)" && keys[14] == "F2 (53)"
+                       && keys[15] == "F#2 (54)" && keys[19] == "G#3 (68)",
                    "a Groove Grabber kit's rows: its own sounds in its order, with their keys: " + names.joinIntoString (",") + " / " + keys.joinIntoString (","));
+            // (1.25.1) no Pedal Hat row: Groove Grabber's pad 44 is its closed hat played softer, not a sound of the kit; a
+            // pattern with a pedal hat hit still shows the row
+            const auto withPedal = ss::drumRowsFor (kit32, { { 0.0, 0.25, ss::laneNote ("pedalhat"), 80 } });
+            check (std::find (withPedal.begin(), withPedal.end(), ss::laneNote ("pedalhat")) != withPedal.end()
+                       && ss::drumRowName (kit32, ss::laneNote ("pedalhat")) == "Pedal Hat" && ss::drumRowKey (kit32, ss::laneNote ("pedalhat")) == "G#1 (44)",
+                   "a Groove Grabber kit has no Pedal Hat row (as on its SAUCE page), unless the pattern plays one: G#1 (44)");
             const auto usual = ss::drumRowsFor (ss::generalMidiDrums(), rows);
             check (usual.size() == ss::drumLanes().size() + 4 && ss::drumRowName (ss::generalMidiDrums(), usual.back()) == "Open Hat 2"
                        && ss::drumRowKey (ss::generalMidiDrums(), ss::laneNote ("kick2")) == "C1 (36)",
@@ -4278,6 +4284,58 @@ namespace
                                 roll.edited();
                                 check (pe.pattern() == held, "and UNDO takes the copy away");
 
+                                // (1.25.1) the owner: "it worked on the whole section but I can't get it to work on smaller ones"
+                                {
+                                    // a short note, grabbed near its start (where a plain drag stretches it): Ctrl copies it
+                                    pe.lastLength = 0.25;
+                                    pe.selectNone();
+                                    const int shortOne = pe.addNote (6.0, 76);
+                                    roll.edited();
+                                    const auto n0 = pe.notes().size();
+                                    mouse (0, roll.gridPointFor (6.05, 76), ctrl);
+                                    mouse (1, roll.gridPointFor (7.05, 76), ctrl);
+                                    mouse (2, roll.gridPointFor (7.05, 76), ctrl);
+                                    int at6 = 0, at7 = 0;
+                                    for (auto& n : pe.notes())
+                                        if (n.n.note == 76 && std::abs (n.n.length - 0.25) < 1e-6)
+                                        {
+                                            if (std::abs (n.n.start - 6.0) < 1e-6) ++at6;
+                                            if (std::abs (n.n.start - 7.0) < 1e-6) ++at7;
+                                        }
+                                    check (shortOne >= 0 && pe.notes().size() == n0 + 1 && at6 == 1 && at7 == 1,
+                                           "Ctrl + drag a short note from near its end: a copy (not a longer note)");
+                                    pe.undo();
+                                    pe.undo();
+                                    roll.edited();
+
+                                    // a chord highlighted, Ctrl + drag from the gap between its notes: the chord is copied
+                                    pe.lastLength = 1.0;
+                                    pe.selectNone();
+                                    pe.addNote (5.0, 72);
+                                    pe.addNote (5.0, 79);
+                                    roll.edited();
+                                    pe.selectBox (5.0, 6.0, 72, 79, false);
+                                    const auto n1 = pe.notes().size();
+                                    const bool gap = pe.noteAt (5.5, 75) < 0 && pe.numSelected() == 2;
+                                    const juce::ModifierKeys rightCtrl (juce::ModifierKeys::rightButtonModifier | juce::ModifierKeys::ctrlModifier);
+                                    mouse (0, roll.gridPointFor (5.5, 75), rightCtrl);
+                                    mouse (1, roll.gridPointFor (6.5, 75), rightCtrl);
+                                    mouse (2, roll.gridPointFor (6.5, 75), rightCtrl);
+                                    int copies = 0, left = 0;
+                                    for (auto& n : pe.notes())
+                                    {
+                                        if ((n.n.note == 72 || n.n.note == 79) && std::abs (n.n.start - 6.0) < 1e-6 && n.selected) ++copies;
+                                        if ((n.n.note == 72 || n.n.note == 79) && std::abs (n.n.start - 5.0) < 1e-6 && ! n.selected) ++left;
+                                    }
+                                    check (gap && pe.notes().size() == n1 + 2 && copies == 2 && left == 2,
+                                           "right-click + Ctrl + drag from the gap inside a highlighted chord: the chord is copied a beat on");
+                                    pe.undo();
+                                    pe.undo();
+                                    pe.undo();
+                                    roll.edited();
+                                    check (pe.pattern() == held, "(and the undos put it all back)");
+                                }
+
                                 // a box (right button) from the top left, dragged past the right edge and held there
                                 const auto area = roll.gridNotesArea();
                                 const double rightEdge = roll.gridBeatAt (area.getRight());
@@ -4678,8 +4736,8 @@ namespace
                         const auto& rowsNow = roll.getEditor().getRows();
                         juce::StringArray shown;
                         for (int n : rowsNow) shown.add (ss::laneId (n));
-                        check (onCard && rowsNow.size() >= 23 && shown[0] == "kick" && shown[1] == "kick2" && shown[2] == "808" && shown[4] == "snare2"
-                                   && shown.contains ("perc4") && shown.contains ("fx2") && ! shown.contains ("ride2"),
+                        check (onCard && rowsNow.size() >= 22 && shown[0] == "kick" && shown[1] == "kick2" && shown[2] == "808" && shown[4] == "snare2"
+                                   && shown.contains ("perc4") && shown.contains ("fx2") && ! shown.contains ("ride2") && ! shown.contains ("pedalhat"),
                                "a Groove Grabber kit on the drum card: the rows are its own sounds, in its order: " + shown.joinIntoString (","));
                         {
                             auto& de2 = roll.getEditor();

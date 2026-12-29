@@ -370,6 +370,33 @@ namespace ss::ui
             const double beat = xBeat (pos.x);
             const int pitch = yPitch (pos.y);
             const int i = ed.noteAt (beat, pitch);
+            if (wantsCopy (e) && (e.mods.isPopupMenu() || page.tool != Tool::erase))
+            {
+                // Ctrl / Alt + drag, either button: a copy (1.25.1). Any note pressed copies, never stretches (a short
+                // note is nearly all ends), and so does a press anywhere inside the highlighted notes' area, between them
+                // too (a chord's gaps). Outside it, Ctrl + drag still draws a box.
+                int grab = -1;
+                if (i >= 0)
+                {
+                    if (! ed.notes()[(size_t) i].selected || e.mods.isShiftDown()) ed.select (i, e.mods.isShiftDown());
+                    if (ed.notes()[(size_t) i].selected) grab = i;
+                }
+                else grab = selectedAround (beat, yRow (pos.y));
+                if (grab >= 0)
+                {
+                    grabbed = grab;
+                    downBeat = beat;
+                    downPitch = pitch;
+                    ed.beginDrag();
+                    drag = Drag::move;
+                    copyable = true;
+                    ed.setDragCopy (true);
+                    heard = ed.notes()[(size_t) grab].n.note;
+                    page.preview (heard);
+                    repaint();
+                    return;
+                }
+            }
             if (e.mods.isPopupMenu())
             {
                 // the right button selects: a note (Shift adds it), or drag a box round some
@@ -625,6 +652,26 @@ namespace ss::ui
             drag = Drag::box;
         }
         static bool wantsCopy (const juce::MouseEvent& e)   { return e.mods.isCommandDown() || e.mods.isAltDown(); }
+        // A highlighted note, when (beat, row) is inside the highlighted notes' area: from the first one's start to the
+        // last one's end, and from the top one's row to the bottom one's. -1 outside it (or with nothing highlighted).
+        int selectedAround (double beat, int row) const
+        {
+            const auto& all = page.editor.notes();
+            int any = -1, top = 1 << 20, bottom = -1;
+            double from = 1.0e9, to = -1.0e9;
+            for (size_t k = 0; k < all.size(); ++k)
+                if (all[k].selected)
+                {
+                    const int r = rowOf (all[k].n.note);
+                    if (r < 0) continue;
+                    any = (int) k;
+                    from = juce::jmin (from, all[k].n.start);
+                    to = juce::jmax (to, all[k].n.start + all[k].n.length);
+                    top = juce::jmin (top, r);
+                    bottom = juce::jmax (bottom, r);
+                }
+            return any >= 0 && beat >= from && beat <= to && row >= top && row <= bottom ? any : -1;
+        }
         bool copyable = false;                               // moving notes that were there: Ctrl / Alt makes it a copy
 
         void layoutAreas()
