@@ -1432,6 +1432,8 @@ namespace ss::ui
         juce::PopupMenu m;
         m.addSectionHeader (role.toUpperCase());
         m.addItem (1, "Highlight all its sections (to drag them out together)");
+        if (parts[(size_t) part].type == PartType::drums)
+            m.addItem (3, "Each drum on its own DAW track... (drag one drum at a time, the whole song)");
         m.addSeparator();
         m.addItem (2, "Delete this part" + juce::String (parts.size() > 1 ? "" : " (it's the only one)"), parts.size() > 1);
         if (! proc.song.deletedParts.isEmpty())
@@ -1446,6 +1448,7 @@ namespace ss::ui
         {
             if (safe == nullptr || r <= 0) return;
             if (r == 1) safe->grid.pickPart (part);
+            else if (r == 3) { if (safe->onDrumsOneByOne) safe->onDrumsOneByOne (role); }
             else if (r == 2) safe->deletePart (role);
             else if (r >= 100 && r - 100 < deleted.size()) safe->bringBackPart (deleted[r - 100]);
         });

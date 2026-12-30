@@ -261,6 +261,7 @@ The ARRANGE page lays your palette's parts out across the whole song. Make your 
 - **Click a box** to switch a part on or off in that section.
 - **Double-click a box** (any part, the drums too) to open that part of that section in the piano roll.
 - **Drag a box** into your DAW for just that part in that section, or **drag a part's name** (on the left) for that part across the whole song, with the section markers.
+- **Each drum on its own DAW track:** right-click the **Drums** name and pick **Each drum on its own DAW track...**. The drum piano roll opens, and dragging a drum's name (Kick, Snare...) gives you that drum through the whole song (see **Each drum on its own track in your DAW**, under the piano roll's drums).
 - **Drag a box onto another box** to copy it there: that part's notes in that section become the other box's (another section of the same part, or another part: the keys' chorus onto the pad's chorus, say). The box you drop on switches on, and its notes are yours from then on (like notes written in the piano roll; every section with its name plays them). Drums copy only onto drums, the other parts only onto non-drum parts. A line under the transport says what was copied; **UNDO** takes it back.
 - **+ ADD PART** (the dashed box over the parts' names) adds a part: Drums, Percussion, Bass, Keys, Pad, Lead, Guitar, Strings, Brass, Pluck, Vocal or Synth. It's named after its kind ("Lead 2" when there's a Lead already), gets its own row (empty: click its boxes to bring it in), its own colour, M and S, its own tab in the piano roll, and **its own card on the SONG page** with sounds from your library to choose from, like the other cards. It's in every palette, NEW PALETTES keeps it, and it's saved with the song.
 - **Deleting a part:** right-click a part's name and pick **Delete this part** (or + ADD PART > **Delete a part**). Any part can go, the style's own too (not the last one). It leaves every palette and the SONG page; the rest of the map stays as it is. NEW PALETTES doesn't bring it back, and it's saved with the song. Changed your mind? + ADD PART (or a part's right-click) > **Bring back a part you deleted**: it comes back in its place, with your notes for it (switch its boxes on where it should play).
@@ -414,6 +415,19 @@ Open the drum card's **EDIT** (or double-click a drums box on ARRANGE) and the k
 - The tools for drums are **QUANTIZE**, **HUMANIZE**, **CHOP** and **FLIP** (back to front). CHOP makes rolls: pick a hit (or draw a longer one), then CHOP > *Into 16ths (a roll)* or *Into 32nds (a fast roll)*. That's the trap hi-hat roll. **A NEW IDEA FOR THIS PART** writes another beat in your song's style.
 - Your beat plays on the kit on the drum card. Drag it into your DAW and each drum lands on that kit's own pad: a Groove Grabber kit gets Groove Grabber's pads (the 808 on its own pad), other kits get their drum map's notes, or the usual layout (General MIDI). Here in Song Savant you hear simple sketch drums (the 808 plays as a kick).
 - Changing the key never moves the drums.
+
+**Each drum on its own track in your DAW.** Mix each drum on its own: the kick and the 808 apart, the snare and clap apart, the hats on their own, each on its own mixer channel. Drag a drum's name out of the list on the left:
+
+1. In your DAW, make a track with your kit on it (the same kit as the drum card: Groove Grabber, Groove Agent...).
+2. In the drum piano roll, **press a drum's name (Kick, say) and drag it** onto that track. You get a MIDI file with only that drum's hits, on the same notes, tempo and pads as the drag tag's.
+3. Make another track with the same kit, and drag the next drum (or drums) onto it.
+
+- **Several drums on one track** (the snare and the clap, say): **Shift-click** their names (or **Ctrl-click**; on a Mac, Cmd-click) to light them up, then drag any lit name. You get all the lit drums together, in one file. Shift-click a lit name again to turn it off. A name that isn't lit still drags just its own drum.
+- Lit names stay lit while you edit. A plain click on a name only plays it, as before.
+- The file says which drums it has: "Drums - Hook - Kick 142 BPM.mid", "... - Snare + Clap ...", or "... - 5 drums ..." for more than three.
+- **This pattern, or the whole song:** a name drags what the **drag tag** (top right) drags. On its own, that's the section you're in. For the whole song, right-click the drag tag and pick **Every section it plays in** (or tick some sections): each drum's name then drags that drum through those sections, each in its place in the song (the file starts at bar 1, so drop it at the very start of your DAW's song). Or, on **ARRANGE**, right-click the **Drums** name and pick **Each drum on its own DAW track...**: the drum piano roll opens with the drag tag set to the whole song.
+- A drum with no hits there has nothing to drag: the line along the bottom says so.
+- The drag tag itself still drags every drum, as before.
 
 **Dropping a pattern in (from Groove Grabber, your DAW, or anywhere)**
 
@@ -737,6 +751,7 @@ In Cubase (or any VST3 DAW), add Song Savant on an instrument track: it's in the
 | Move a section | ARRANGE: drag its name left or right |
 | Add or delete a section | ARRANGE: right-click the section, then Add a section before / after, or Delete this section |
 | Make a section longer or shorter | ARRANGE: right-click its name, then Add bars or Remove bars |
+| One drum (or a few) on its own DAW track | The drum piano roll: drag the drum's name (Shift-click names to light up several, then drag one); for the whole song, ARRANGE: right-click Drums > Each drum on its own DAW track... |
 | Drag some sections of a part (or several parts) into the DAW | ARRANGE: right-click the boxes (or a part's name), then drag one of them; or the piano roll: right-click the drag tag, tick the sections, drag it |
 | Take back a change to the map | ARRANGE: UNDO (Ctrl+Z); REDO (Ctrl+Y) |
 | Change a part note by note | A card's EDIT, or double-click a box on ARRANGE: the piano roll |

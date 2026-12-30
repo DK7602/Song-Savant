@@ -624,19 +624,23 @@ namespace ss
     }
 
     std::vector<PatternNote> sectionNotes (const PartsPlan& plan, const Arrangement& a, int section, const ArrangementPart& part,
-                                           const DrumNotes& drums, const PatternBook* book)
+                                           const DrumNotes& drums, const PatternBook* book, const std::set<int>* onlyLanes)
     {
         if (section < 0 || section >= (int) a.sections.size()) return {};
         const auto& s = a.sections[(size_t) section];
         if (s.modeFor (part.role).isEmpty()) return {};
+        const bool some = onlyLanes != nullptr && part.type == PartType::drums;
         if (book != nullptr)
             if (const auto* p = book->find (part.role, s.patternFor (part.role)))
             {
                 auto notes = playPattern (*p, s.bars, plan.key);
+                if (some) notes.erase (std::remove_if (notes.begin(), notes.end(), [onlyLanes] (const PatternNote& n)
+                                                       { return onlyLanes->count (n.note) == 0; }), notes.end());
                 return part.type == PartType::drums ? drumsFromLanes (notes, drums) : notes;    // your drums, on this kit's notes
             }
         if (a.shape == SongShape::blank) return {};                  // a blank song: only what you write
-        return suggestedNotes (plan, s, part, drums);
+        auto notes = suggestedNotes (plan, s, part, drums);
+        return some ? onlyDrums (notes, drums, *onlyLanes) : notes;
     }
 
     juce::MidiMessageSequence starterPart (const PartsPlan& plan, const Arrangement& a, const PatternBook* book,
@@ -684,14 +688,14 @@ namespace ss
     }
 
     NamedPart arrangePartSections (const PartsPlan& plan, const Arrangement& a, const ArrangementPart& part, const DrumNotes& drums,
-                                   const PatternBook* book, const std::vector<int>& sections)
+                                   const PatternBook* book, const std::vector<int>& sections, const std::set<int>* onlyLanes)
     {
         NamedPart np { part.label, {}, part.type == PartType::drums ? drumTag (drums) : juce::String() };
         int bar = 0;
         for (int i = 0; i < (int) a.sections.size(); ++i)
         {
             if (std::find (sections.begin(), sections.end(), i) != sections.end())
-                np.notes.addSequence (sequenceFromNotes (sectionNotes (plan, a, i, part, drums, book), bar * 4.0), 0.0);
+                np.notes.addSequence (sequenceFromNotes (sectionNotes (plan, a, i, part, drums, book, onlyLanes), bar * 4.0), 0.0);
             bar += a.sections[(size_t) i].bars;
         }
         np.notes.sort();

@@ -98,6 +98,11 @@ namespace ss::ui
             showPage (arrange);
         };
         arrangePage.onEditPattern = [this] (const juce::String& role, int section) { showPianoRoll (role, section); };
+        arrangePage.onDrumsOneByOne = [this] (const juce::String& role)
+        {
+            // the drum roll, its DRAG tag (and so its drum names) taking the whole song
+            if (showPianoRoll (role, -1)) pianoRoll.dragEverySection (true);
+        };
         // a MIDI pattern dropped on a card or a box: that part (and section) in the piano roll, with the pattern in it
         songPage.onDropPart = [this] (const juce::String& role, const juce::File& f) { if (showPianoRoll (role, -1)) pianoRoll.dropFile (f); };
         arrangePage.onDropPattern = [this] (const juce::String& role, int section, const juce::File& f)

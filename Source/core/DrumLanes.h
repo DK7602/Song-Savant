@@ -9,6 +9,7 @@
 
 #include "StarterParts.h"
 #include "Patterns.h"
+#include <set>
 
 namespace ss
 {
@@ -40,6 +41,10 @@ namespace ss
 
     std::vector<PatternNote> drumsToLanes (const std::vector<PatternNote>&, const DrumNotes& kit);    // a kit's notes -> lanes
     std::vector<PatternNote> drumsFromLanes (const std::vector<PatternNote>&, const DrumNotes& kit);  // lanes -> a kit's notes
+    // Some drums only (1.26.0, each drum on its own DAW track): a kit's notes kept when their drum (lane note) is one of
+    // `lanes`, and the drums' names for a file ("Kick", "Snare + Clap", "Kick + 808 + Snare", "5 drums")
+    std::vector<PatternNote> onlyDrums (const std::vector<PatternNote>& kitNotes, const DrumNotes& kit, const std::set<int>& lanes);
+    juce::String drumsLabel (const DrumNotes& kit, const std::vector<int>& lanes);
 
     // A dropped MIDI file: its notes from the first beat (every track), and the drum map it names, if any
     struct DroppedMidi

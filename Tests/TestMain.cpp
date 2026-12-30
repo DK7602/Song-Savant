@@ -3115,6 +3115,21 @@ namespace
                        && ss::drumRowKey (ss::generalMidiDrums(), ss::laneNote ("kick2")) == "C1 (36)",
                    "another kit: the usual rows, and any second sound the pattern plays below them (Kick 2 plays its kick, C1)");
         }
+        {
+            // (1.26.0) one drum on its own DAW track: a kit's notes kept by drum, and the drums' names for the file
+            const auto kit = ss::grooveGrabberDrums();
+            const int kick = ss::laneNote ("kick"), snare = ss::laneNote ("snare"), clap = ss::laneNote ("clap"), hat = ss::laneNote ("hat");
+            const std::vector<PatternNote> played { { 0, 0.25, 36, 110 }, { 0, 0.25, 42, 90 }, { 1, 0.25, 38, 100 }, { 1, 0.25, 39, 100 },
+                                                    { 1.5, 0.25, 58, 100 }, { 2, 0.25, 52, 100 } };
+            juce::Array<int> kickOnly, snareClap;
+            for (auto& n : ss::onlyDrums (played, kit, { kick })) kickOnly.add (n.note);
+            for (auto& n : ss::onlyDrums (played, kit, { snare, clap })) snareClap.add (n.note);
+            check (kickOnly == juce::Array<int> { 36 } && snareClap == juce::Array<int> { 38, 39 },
+                   "just the kick (not Kick 2 or the 808), just the snare and clap");
+            check (ss::drumsLabel (kit, { kick }) == "Kick" && ss::drumsLabel (kit, { snare, clap }) == "Snare + Clap"
+                       && ss::drumsLabel (kit, { kick, snare, clap }) == "Kick + Snare + Clap" && ss::drumsLabel (kit, { kick, snare, clap, hat }) == "4 drums",
+                   "a file says which drums it has: Kick, Snare + Clap, 4 drums");
+        }
         const auto gg = ss::grooveGrabberDrums(), gm = ss::generalMidiDrums();
         const std::vector<PatternNote> onPads { { 0, 0.25, 36, 110 }, { 0, 0.25, 52, 100 }, { 1, 0.25, 38, 100 }, { 0.5, 0.25, 54, 70 } };
         const auto lanes = ss::drumsToLanes (onPads, gg);
@@ -4749,6 +4764,104 @@ namespace
                             bool on58 = false;
                             if (out) for (auto& n : out->notes) on58 = on58 || n.note == 58;
                             check (on58 && out->drumSource == "Groove Grabber's pads", "a Kick 2 hit drags out on Groove Grabber's Kick 2 pad (A#2, 58)");
+                        }
+                        {
+                            // (1.26.0) each drum on its own DAW track: a drum's name pressed and dragged out (6 px) is a MIDI file
+                            // of just its hits; Shift-click (Ctrl-click) lights names up, and dragging a lit one takes them all
+                            auto& de3 = roll.getEditor();
+                            auto& grid = roll.getGridForTests();
+                            const int kick = ss::laneNote ("kick"), snare = ss::laneNote ("snare"), clap = ss::laneNote ("clap");
+                            for (auto [beat, lane] : { std::pair<double, int> { 0.0, kick }, { 1.0, snare }, { 3.0, snare }, { 3.0, clap } })
+                                if (de3.noteAt (beat, lane) < 0) de3.addNote (beat, lane);
+                            roll.edited();
+                            auto padsIn = [] (const juce::File& f)
+                            {
+                                std::multiset<int> out;
+                                if (const auto m = ss::readMidiFile (f)) for (auto& n : m->notes) out.insert (n.note);
+                                return out;
+                            };
+                            const auto all = padsIn (roll.writeMidi());
+                            auto onPads = [&all] (std::initializer_list<int> pads)
+                            {
+                                std::multiset<int> out;
+                                for (int n : all) if (std::find (pads.begin(), pads.end(), n) != pads.end()) out.insert (n);
+                                return out;
+                            };
+                            juce::File got;
+                            roll.onDragOutForTests = [&got] (const juce::File& f) { got = f; };
+                            juce::Point<float> downAt;
+                            auto mouse = [&] (int kind, juce::Point<float> at, juce::ModifierKeys mods)
+                            {
+                                if (kind == 0) downAt = at;
+                                const auto now = juce::Time::getCurrentTime();
+                                juce::MouseEvent me (juce::Desktop::getInstance().getMainMouseSource(), at, mods, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+                                                     &grid, &grid, now, downAt, now, 1, kind == 1);
+                                if (kind == 0) grid.mouseDown (me);
+                                else if (kind == 1) grid.mouseDrag (me);
+                                else grid.mouseUp (me);
+                            };
+                            const juce::ModifierKeys left (juce::ModifierKeys::leftButtonModifier);
+                            auto dragName = [&] (int lane)
+                            {
+                                got = juce::File();
+                                const auto at = roll.gridDrumNamePoint (lane);
+                                mouse (0, at, left);
+                                mouse (1, at.translated (3.0f, 0.0f), left);           // (not yet: a click can wobble)
+                                const bool early = got != juce::File();
+                                mouse (1, at.translated (12.0f, 2.0f), left);
+                                mouse (2, at.translated (12.0f, 2.0f), left);
+                                return early ? juce::File() : got;
+                            };
+                            auto click = [&] (int lane, juce::ModifierKeys mods)
+                            {
+                                const auto at = roll.gridDrumNamePoint (lane);
+                                mouse (0, at, mods);
+                                mouse (2, at, mods);
+                            };
+                            const auto kickFile = dragName (kick);
+                            const auto kickBack = ss::readMidiFile (kickFile);
+                            check (kickFile.getFileName().contains (" - Kick ") && kickFile.getFileName().endsWith (" BPM.mid") && padsIn (kickFile) == onPads ({ 36 })
+                                       && kickBack.has_value() && kickBack->drumSource == "Groove Grabber's pads",
+                                   "the Kick's name dragged out: just the kick's hits, on its pad, with the drum map's text: " + kickFile.getFileName());
+                            click (snare, juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::shiftModifier));
+                            click (clap, juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::commandModifier));
+                            const bool bothLit = roll.getLitDrums() == std::vector<int> { snare, clap };
+                            const auto pair = dragName (clap);
+                            check (bothLit && pair.getFileName().contains (" - Snare + Clap ") && padsIn (pair) == onPads ({ 38, 39 }),
+                                   "Shift-click the Snare and Ctrl-click the Clap: both lit; dragging the Clap takes both: " + pair.getFileName());
+                            const auto unlit = dragName (kick);
+                            check (padsIn (unlit) == onPads ({ 36 }) && roll.getLitDrums().size() == 2, "a name that isn't lit drags just its own drum");
+                            de3.addNote (2.0, kick);
+                            roll.edited();
+                            click (clap, juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::shiftModifier));
+                            check (roll.getLitDrums() == std::vector<int> { snare }, "lit names stay lit through an edit; Shift-click again: not lit");
+                            // a plain click only plays it (no file, nothing lit)
+                            got = juce::File();
+                            click (kick, left);
+                            check (got == juce::File() && roll.getLitDrums() == std::vector<int> { snare }, "a plain click on a name: you hear it, nothing more");
+                            // a drum with no hits: nothing to drag, and the line along the bottom says so
+                            const int fx2 = ss::laneNote ("fx2");
+                            for (int i = (int) de3.notes().size(); --i >= 0;) if (de3.notes()[(size_t) i].n.note == fx2) de3.erase (i);
+                            roll.edited();
+                            const auto none = dragName (fx2);
+                            check (none == juce::File() && roll.getStatus().startsWith ("Nothing to drag: FX 2 has no hits"),
+                                   "a drum with no hits: nothing dragged: " + roll.getStatus());
+                            // the DRAG tag set to every section: a name drags that drum through the song, each section in its place
+                            roll.dragEverySection (true);
+                            const auto song = dragName (kick);
+                            std::multiset<int> songKicks;
+                            for (int n : padsIn (roll.writeChosen())) if (n == 36) songKicks.insert (n);
+                            check (roll.dragsChosen() && song.getFileName().contains (" sections - Kick ") && ! songKicks.empty() && padsIn (song) == songKicks,
+                                   "the DRAG tag on every section: the Kick's name drags the kick through the song (" + juce::String ((int) songKicks.size())
+                                       + " hits): " + song.getFileName());
+                            roll.setDragSections ({});
+                            roll.onDragOutForTests = nullptr;
+                            // ARRANGE's drums menu, "Each drum on its own DAW track...": the drum roll, its names taking the whole song
+                            v.showPage (5);
+                            if (v.getArrange().onDrumsOneByOne) v.getArrange().onDrumsOneByOne ("Drums");
+                            check (roll.isVisible() && roll.isDrums() && roll.dragsChosen() && roll.getStatus().startsWith ("The whole song, one drum at a time")
+                                       && roll.getLitDrums() == std::vector<int> { snare },
+                                   "ARRANGE's drums menu, Each drum on its own DAW track: the drum roll, its names dragging the whole song: " + roll.getStatus());
                         }
                         kitDir.deleteRecursively();
                     }

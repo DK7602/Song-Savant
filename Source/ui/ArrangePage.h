@@ -143,6 +143,8 @@ namespace ss::ui
         void togglePlay();                                   // PLAY / STOP (also the tests)
         void setShape (SongShape);                           // the shape box (also the tests): a blank song keeps its own map
         std::function<void (const juce::String& role, int section)> onEditPattern;   // a box double-clicked
+        // the drums' menu, "Each drum on its own DAW track": the drum roll, its names dragging the whole song (1.26.0)
+        std::function<void (const juce::String& role)> onDrumsOneByOne;
         std::function<void (const juce::String& role, int section, const juce::File&)> onDropPattern;   // a MIDI pattern dropped on a box
         juce::File writeBit (int section, int part);         // one box (section >= 0) or a whole part, as MIDI (also the tests)
         juce::File writePicked();                            // the highlighted boxes: a track per part, each in its place

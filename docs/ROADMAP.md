@@ -688,6 +688,18 @@ Built in steps, each one a build the owner can try:
     for a chord with stray notes still uses only the plain kinds (a C with a stray F is C, not Cadd11).
   - START OVER at the bottom of the menu: "Clear the chords I picked" (what "All of Song Savant's chords" was) and
     "Clear them and this part's notes" (`clearChordsAndNotes`, UNDO brings the notes back).
+- **Each drum on its own DAW track** *(1.26.0; the owner asked for Song Savant's drums to work like Groove Grabber
+  1.0.46's SAUCE grid: each drum part on its own Cubase track and mixer channel, the kick and 808 apart, the snare and
+  clap apart, the hats alone)*: in the drum piano roll, press a drum's name and drag it (6 px) for a MIDI file of just its
+  hits (`PianoRollPage::writeDrums`: the same file the drag tag writes, the same notes, tempo and "drums:" text, only those
+  lanes kept; named "Drums - Hook - Kick 142 BPM.mid", "... - Snare + Clap ...", "... - 5 drums ..." past three:
+  `drumsLabel`). Shift-click (Ctrl, Cmd on a Mac) lights names up (`Grid::lit`, drawn with the drums' colour) and a lit
+  name drags every lit drum, top to bottom; an unlit one drags only itself; a plain click only plays. Lit names stay
+  through edits and go when their row does. The names drag what the drag tag drags: this pattern, or the sections ticked
+  in its menu, each in its place from bar 1 (`arrangePartSections` and `sectionNotes` take `onlyLanes`; Song Savant's
+  suggested drums are kept by drum with `onlyDrums`). ARRANGE: the Drums name's right-click has "Each drum on its own DAW
+  track...", which opens the drum roll with the drag tag on every section the drums play in (`dragEverySection`). The
+  drag tag still drags every drum.
 - **Ctrl-drag copies small selections too** *(1.25.1; the owner: "the ctrl or alt drag and copy worked on the whole
   section but i cant get it to work on smaller sections")*: a press on a note picked move or stretch by where it landed
   (each end's zone is up to 40% of the note), so a short note almost always stretched; and a Ctrl press in a gap (between

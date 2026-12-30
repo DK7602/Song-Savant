@@ -124,6 +124,9 @@ namespace ss::ui
             rowNotes.clear();
             if (drums) rowNotes = drumRowNotes.empty() ? drumRowsFor (generalMidiDrums()) : drumRowNotes;
             else for (int n = highest; n >= lowest; --n) rowNotes.push_back (n);
+            // a lit drum name whose row went away isn't lit any more
+            for (auto it = lit.begin(); it != lit.end();)
+                it = std::find (rowNotes.begin(), rowNotes.end(), *it) == rowNotes.end() || ! drums ? lit.erase (it) : std::next (it);
             rowH = drums ? 24.0f : 15.0f;
             resized();
         }
@@ -282,7 +285,7 @@ namespace ss::ui
                 }
             }
             drawRuler (g);
-            drawKeys (g);
+            drawKeys (g, colour);
             drawVelocity (g, colour);
         }
 
@@ -303,6 +306,11 @@ namespace ss::ui
             else if (naturalArea().contains (pos)) shape = juce::MouseCursor::PointingHandCursor;
             if (naturalArea().contains (pos)) setTooltip ("NATURALIZE: how hard each note plays, like a player would (the beats a little harder, a little "
                                                           "different each note); the selected notes, or all of them. Each click: another take (UNDO goes back)");
+            else if (drumRows && keys.contains (pos))
+                setTooltip ("Click a drum's name to hear it. Drag the name into your DAW for just that drum's MIDI (drop it on a track with "
+                            "this kit). Shift-click (or Ctrl-click) names to light up several, then drag one of them for all of theirs. "
+                            "Shift-click again to turn one off. It drags what the DRAG tag drags: this pattern, or the sections ticked in "
+                            "its right-click menu.");
             else setTooltip ({});
             repaint (naturalArea().expanded (2.0f).toNearestInt());
             setMouseCursor (shape);
@@ -320,6 +328,12 @@ namespace ss::ui
                 heard = yPitch (pos.y);
                 page.preview (heard);
                 drag = Drag::keys;
+                draggedOut = false;
+                // a drum's name Shift-clicked (Ctrl on Windows, Cmd on a Mac): lit up, or not any more; dragging a lit name
+                // drags every lit drum (1.26.0)
+                if (drumRows && ! e.mods.isPopupMenu() && (e.mods.isShiftDown() || e.mods.isCommandDown()))
+                    toggleLit (heard);
+                repaint();
                 return;
             }
             if (naturalArea().contains (pos) && ! e.mods.isPopupMenu())
@@ -494,6 +508,20 @@ namespace ss::ui
             switch (drag)
             {
                 case Drag::keys:
+                    if (drumRows)
+                    {
+                        // a drum's name dragged out (6 px from the press): a MIDI file of just its hits (every lit drum's,
+                        // when it's lit) for its own DAW track
+                        if (! draggedOut && ! e.mods.isPopupMenu() && e.getDistanceFromDragStart() >= 6)
+                        {
+                            draggedOut = true;
+                            const auto lanes = drumsToDrag (heard);
+                            drag = Drag::none;               // (Windows: the drag ends without a mouse up here)
+                            page.dragDrums (lanes);
+                            repaint();
+                        }
+                        break;
+                    }
                     if (const int pitch = yPitch (pos.y); pitch != heard) { heard = pitch; page.preview (pitch); }
                     break;
                 case Drag::cue:
@@ -894,7 +922,7 @@ namespace ss::ui
             }
         }
 
-        void drawKeys (juce::Graphics& g) const
+        void drawKeys (juce::Graphics& g, juce::Colour colour) const
         {
             const auto& p = pal();
             juce::Graphics::ScopedSaveState clip (g);
@@ -907,10 +935,21 @@ namespace ss::ui
                 {
                     // the drums' names: click one to hear it
                     const bool hot = pitch == heard && drag == Drag::keys;
+                    const bool on = lit.count (pitch) > 0;          // Shift-clicked: dragged out together
                     g.setColour (hot ? p.gold.withAlpha (0.8f) : p.panelHi.withAlpha (row % 2 == 0 ? 0.95f : 0.75f));
                     g.fillRect (keys.getX(), y, keys.getWidth(), rowH);
+                    if (on && ! hot)
+                    {
+                        g.setColour (colour.withAlpha (0.38f));
+                        g.fillRect (keys.getX(), y, keys.getWidth(), rowH);
+                    }
                     g.setColour (juce::Colours::black.withAlpha (0.25f));
                     g.fillRect (keys.getX(), y + rowH - 1.0f, keys.getWidth(), 1.0f);
+                    if (on)
+                    {
+                        g.setColour (colour.brighter (0.45f));
+                        g.drawRect (juce::Rectangle<float> (keys.getX() + 1.0f, y + 1.0f, keys.getWidth() - 2.0f, rowH - 2.0f), 1.6f);
+                    }
                     // the drum's name on this kit, and the key it plays in the DAW ("C1 (36)", as Groove Grabber shows it)
                     auto label = juce::Rectangle<float> (keys.getX() + 8.0f, y, keys.getWidth() - 14.0f, rowH);
                     const auto key = drumRowKey (page.kit, pitch);
@@ -1011,6 +1050,24 @@ namespace ss::ui
         juce::Rectangle<float> box;
         double downBeat = 0.0;
         int downPitch = 60, grabbed = -1, velNote = -1, heard = -1;
+        bool draggedOut = false;                             // a drum's name: dragged out to the DAW this press
+    public:
+        std::set<int> lit;                                   // the drum names Shift-clicked (lane notes)
+        void toggleLit (int lane)
+        {
+            if (! drumRows || std::find (rowNotes.begin(), rowNotes.end(), lane) == rowNotes.end()) return;
+            if (lit.count (lane) > 0) lit.erase (lane); else lit.insert (lane);
+            repaint();
+        }
+        // what dragging a drum's name takes: every lit drum (top to bottom) when it's lit, else just that one
+        std::vector<int> drumsToDrag (int lane) const
+        {
+            if (lit.count (lane) == 0) return { lane };
+            std::vector<int> out;
+            for (int n : rowNotes) if (lit.count (n) > 0) out.push_back (n);
+            return out;
+        }
+        juce::Rectangle<float> keysArea() const              { return keys; }
     };
 
     //==============================================================================
@@ -1242,6 +1299,18 @@ namespace ss::ui
     juce::Point<float> PianoRollPage::gridPointFor (double beat, int note)   { return grid->pointFor (beat, note); }
     juce::Rectangle<float> PianoRollPage::gridNotesArea() const              { return grid->notesArea(); }
     double PianoRollPage::gridBeatAt (float x) const                         { return grid->beatAt (x); }
+    std::vector<int> PianoRollPage::getLitDrums() const
+    {
+        std::vector<int> out;
+        for (int n : grid->rows()) if (grid->lit.count (n) > 0) out.push_back (n);
+        return out;
+    }
+    void PianoRollPage::toggleLitDrum (int lane)                             { grid->toggleLit (lane); }
+    juce::Point<float> PianoRollPage::gridDrumNamePoint (int lane)
+    {
+        const auto at = grid->pointFor (0.0, lane);
+        return { grid->keysArea().getCentreX(), at.y };
+    }
     void PianoRollPage::zoomGridForTests (double factor)     { grid->zoomForTests (factor); }
 
     juce::Rectangle<float> PianoRollPage::tutorialArea (const juce::String& key) const
@@ -1457,6 +1526,69 @@ namespace ss::ui
         return writeMidiFile (plan, { np }, file, {}, editor.visibleBars()) ? file : juce::File();
     }
 
+    juce::File PianoRollPage::writeDrums (const std::vector<int>& lanes)
+    {
+        const auto* p = part();
+        if (p == nullptr || ! isDrums() || lanes.empty()) return {};
+        const std::set<int> only (lanes.begin(), lanes.end());
+        const auto what = drumsLabel (kit, lanes);
+        const auto ending = " - " + what + " " + juce::String (juce::roundToInt (plan.bpm)) + " BPM.mid";
+        const auto folder = paths::tempDir().getChildFile ("Starter Parts");
+        if (! dragSections.empty())
+        {
+            // the sections the DRAG tag takes, each in its place in the song
+            auto* pal = proc.song.currentPalette();
+            if (pal == nullptr) return {};
+            const auto& a = proc.song.arrangement;
+            std::vector<int> chosen (dragSections.begin(), dragSections.end());
+            auto track = arrangePartSections (plan, a, *p, drumNotesFor (*pal, proc.catalog.catalog().get()), &proc.song.patterns, chosen, &only);
+            if (track.notes.getNumEvents() == 0) return {};
+            track.name = p->label + " - " + what;
+            const auto file = folder.getChildFile (juce::File::createLegalFileName (
+                p->role + " - " + juce::String ((int) chosen.size()) + (chosen.size() == 1 ? " section" : " sections") + ending));
+            return writeArrangement (plan, a, { track }, file) ? file : juce::File();
+        }
+        auto pattern = editor.pattern();
+        pattern.notes.erase (std::remove_if (pattern.notes.begin(), pattern.notes.end(), [&only] (const PatternNote& n) { return only.count (n.note) == 0; }),
+                             pattern.notes.end());
+        const auto notes = drumsFromLanes (playPattern (pattern, editor.visibleBars(), plan.key), kit);
+        if (notes.empty()) return {};
+        NamedPart np { p->label + " - " + what + " (" + patternName() + ")", sequenceFromNotes (notes), drumTag (kit) };
+        const auto file = folder.getChildFile (juce::File::createLegalFileName (p->role + " - " + patternName() + ending));
+        return writeMidiFile (plan, { np }, file, {}, editor.visibleBars()) ? file : juce::File();
+    }
+
+    void PianoRollPage::dragDrums (const std::vector<int>& lanes)
+    {
+        const auto file = writeDrums (lanes);
+        const auto what = drumsLabel (kit, lanes);
+        if (! file.existsAsFile())
+        {
+            status = "Nothing to drag: " + what + (lanes.size() == 1 ? " has" : " have") + " no hits "
+                   + (dragSections.empty() ? juce::String ("in this pattern") : juce::String ("in the sections the DRAG tag takes"));
+            repaint();
+            return;
+        }
+        status = what + ": drop it on a DAW track that has this kit (each drum on its own track: its own mixer channel)";
+        repaint();
+        if (onDragOutForTests) { onDragOutForTests (file); return; }
+        juce::DragAndDropContainer::performExternalDragDropOfFiles ({ file.getFullPathName() }, false, grid.get());
+    }
+
+    void PianoRollPage::dragEverySection (bool say)
+    {
+        dragSections.clear();
+        const auto& secs = proc.song.arrangement.sections;
+        for (int s = 0; s < (int) secs.size(); ++s) if (secs[(size_t) s].modeFor (role).isNotEmpty()) dragSections.insert (s);
+        updateDragChip();
+        if (say && isDrums())
+        {
+            status = "The whole song, one drum at a time: drag a drum's name (on the left) onto its own DAW track. "
+                     "Shift-click names to light up several (Snare + Clap) and drag one of them.";
+            repaint();
+        }
+    }
+
     void PianoRollPage::updateDragChip()
     {
         const auto& a = proc.song.arrangement;
@@ -1510,12 +1642,7 @@ namespace ss::ui
             if (safe == nullptr || r <= 0) return;
             auto& self = *safe;
             if (r == 1) self.dragSections.clear();
-            else if (r == 2)
-            {
-                self.dragSections.clear();
-                const auto& secs = self.proc.song.arrangement.sections;
-                for (int s = 0; s < (int) secs.size(); ++s) if (secs[(size_t) s].modeFor (self.role).isNotEmpty()) self.dragSections.insert (s);
-            }
+            else if (r == 2) self.dragEverySection();
             else
             {
                 const int s = r - 100;
@@ -2680,6 +2807,13 @@ namespace ss::ui
         }
         g.setColour (p.dim);
         g.setFont (sans (12.0f));
+        if (isDrums())
+        {
+            g.drawText ("A drum's name: click to hear it, drag it into your DAW for just its hits (Shift-click names: several)  |  click: add a hit  |  "
+                        "right-click: select (drag: a box)  |  drag: move (Ctrl: a copy)  |  double-click: delete  |  Ctrl+Z: undo  |  Space: play",
+                        hintArea, juce::Justification::centredLeft, true);
+            return;
+        }
         g.drawText ("Top row: the playhead  |  a beat under it: a chord  |  click: add a note  |  right-click: select (drag: a box)  |  drag: move (Ctrl: a copy)  |  drag an end: longer / shorter  |  "
                     "double-click: delete  |  Ctrl+C / V / D  |  Ctrl+Z: undo  |  Space: play",
                     hintArea, juce::Justification::centredLeft, true);

@@ -6,6 +6,7 @@
 #include "StarterParts.h"
 #include "Palette.h"
 #include "Patterns.h"
+#include <set>
 
 namespace ss
 {
@@ -112,9 +113,10 @@ namespace ss
     int mainSection (const Arrangement&, const juce::String& role);   // what a card's starter part stands for: its first chorus
     // Song Savant's suggestion for a part in a section (beats from the section's start), whether it plays there or not
     std::vector<PatternNote> suggestedNotes (const PartsPlan&, const ArrangementSection&, const ArrangementPart&, const DrumNotes&);
-    // What a part plays in a section: your pattern if you edited it, else the suggestion; nothing where it's switched off
+    // What a part plays in a section: your pattern if you edited it, else the suggestion; nothing where it's switched off.
+    // `onlyLanes` (drums): just those drums (lane notes), for a drum dragged out on its own (1.26.0)
     std::vector<PatternNote> sectionNotes (const PartsPlan&, const Arrangement&, int section, const ArrangementPart&,
-                                           const DrumNotes&, const PatternBook*);
+                                           const DrumNotes&, const PatternBook*, const std::set<int>* onlyLanes = nullptr);
     // A card's starter part (the SONG page): your pattern for its first chorus when you edited it, else the suggestion
     juce::MidiMessageSequence starterPart (const PartsPlan&, const Arrangement&, const PatternBook*, const ArrangementPart&, const DrumNotes&);
     // How long the starter parts are: the plan's 8 bars, or longer when one of your parts is
@@ -128,6 +130,6 @@ namespace ss
                                         const PatternBook*, int section = -1);
     // One part in some of the sections only (their indices), each where it is in the song (the rest silent)
     NamedPart arrangePartSections (const PartsPlan&, const Arrangement&, const ArrangementPart&, const DrumNotes&,
-                                   const PatternBook*, const std::vector<int>& sections);
+                                   const PatternBook*, const std::vector<int>& sections, const std::set<int>* onlyLanes = nullptr);
     bool writeArrangement (const PartsPlan&, const Arrangement&, const std::vector<NamedPart>&, const juce::File&);
 }

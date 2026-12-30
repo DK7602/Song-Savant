@@ -73,6 +73,23 @@ namespace ss
         return laneName (note);
     }
 
+    std::vector<PatternNote> onlyDrums (const std::vector<PatternNote>& kitNotes, const DrumNotes& kit, const std::set<int>& lanes)
+    {
+        std::vector<PatternNote> out;
+        for (auto& n : kitNotes)
+            if (const auto lane = drumsToLanes ({ n }, kit); ! lane.empty() && lanes.count (lane.front().note) > 0)
+                out.push_back (n);
+        return out;
+    }
+
+    juce::String drumsLabel (const DrumNotes& kit, const std::vector<int>& lanes)
+    {
+        if (lanes.size() > 3) return juce::String ((int) lanes.size()) + " drums";
+        juce::StringArray names;
+        for (int l : lanes) names.add (drumRowName (kit, l));
+        return names.joinIntoString (" + ");
+    }
+
     juce::String drumRowKey (const DrumNotes& kit, int note)
     {
         const auto played = drumsFromLanes ({ { 0.0, 0.25, note, 100 } }, kit);

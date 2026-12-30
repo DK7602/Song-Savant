@@ -103,6 +103,19 @@ namespace ss::ui
         void updateButtonsForTests()                     { updateButtons(); }
         bool isPlayingForTests() const                   { return playBtn.getToggleState(); }   // the play button shows STOP
         juce::File writeMidi();                          // what the drag chip drags
+        // One drum on its own DAW track (1.26.0): a drum's name dragged out of the drum roll is a MIDI file of just its
+        // hits (`lanes`: every lit name's when it's lit, top to bottom), the way the DRAG tag drags (this pattern, or
+        // the sections ticked in its menu, each in its place). Same notes, tempo and drum-map text as the tag's file.
+        // No file when those drums have no hits there.
+        juce::File writeDrums (const std::vector<int>& lanes);
+        void dragDrums (const std::vector<int>& lanes);  // writes it and drags it out (or says there's nothing)
+        std::function<void (const juce::File&)> onDragOutForTests;   // set: gets the file instead of the drag
+        // The DRAG tag (so the drum names) takes every section the part plays in. `say`: ARRANGE's "Each drum on its own
+        // DAW track", the line along the bottom says what to do
+        void dragEverySection (bool say = false);
+        std::vector<int> getLitDrums() const;            // the drum names Shift-clicked, top to bottom
+        void toggleLitDrum (int lane);
+        juce::Point<float> gridDrumNamePoint (int lane); // (the tests) the middle of a drum's name, scrolled into view
         // your own chords: a bar's chord (in every section of this name; empty: Song Savant's again), or all back
         void pickChord (int bar, const juce::String& chord)  { pickChordAt (bar * 4, chord); }
         // A chord picked on a beat of the strip along the top: the chord from there (a bar's first beat: the bar's
