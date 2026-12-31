@@ -35,15 +35,21 @@ namespace ss
     // last) and its V chord: Fm9 Bb13 Ebmaj9 Cm9 is Eb major. 0..11 major, 12..23 minor; -1 with no chords.
     int keyOfChords (const std::vector<Chord>&);
 
-    // A progression typed in with how long each chord lasts (1.24.3). Each chord is a bar ("the rest of its bar": beats
-    // 0) unless it says otherwise: beats in brackets after it ("Cm9 (1) Dm7b5 (1) Bb7 (2)", "(2 beats)"), or bar lines
-    // ("Fm9 | Bb13 | Cm9 Dm7b5 Bb7"), where the chords in a bar share its 4 beats: 2 chords 2 each, 3 chords 1, 1 and 2,
-    // 4 chords 1 each, and a "/" holds the chord before it a beat ("Cm9 / Dm7b5 Bb7": 2, 1, 1).
+    // A progression typed in with how long each chord lasts (1.24.3). Each chord is a bar ("the rest of its bar": 0)
+    // unless it says otherwise: beats in brackets after it ("Cm9 (1) Dm7b5 (1) Bb7 (2)", "(2 beats)", "(1.5)", "(.5)"),
+    // a note length (1.27.0: "C (1/8) G (1/4)", "(1/2)", "(1/16)", "(1/1)", dotted "(1/4.)", or "(8th)", "(quarter)",
+    // "(half)", "(whole)"), or bar lines ("Fm9 | Bb13 | Cm9 Dm7b5 Bb7"), where the chords in a bar share its 4 beats:
+    // 2 chords 2 each, 3 chords 1, 1 and 2, 4 chords 1 each, and a "/" holds the chord before it a beat ("Cm9 / Dm7b5
+    // Bb7": 2, 1, 1). Lengths are in 16ths: anything shorter, or not a whole number of 16ths (a triplet), is refused.
+    constexpr int stepsPerBeat = 4;         // chords change on 16ths at the finest (1.27.0)
     struct TypedChord
     {
         juce::String name;
-        int beats = 0;                      // 0: to the end of its bar
+        int steps = 0;                      // how long, in 16ths (4 a beat); 0: to the end of its bar
     };
+    // What a bracket after a chord says, in 16ths: "1", "2 beats", "1.5", "1/8", "1/4.", "8th", "dotted quarter"...
+    // 0: not a length; -1: a length Song Savant can't place (shorter than a 16th, a triplet, longer than 16 beats)
+    int typedLength (const juce::String& inBrackets, bool writtenOntoTheChord);
     std::vector<TypedChord> chordsWithBeats (const juce::String&, juce::String& notKnown);
 
     // Every chord kind Song Savant knows, as shown after the root: "", "m", "7", "m9", "13", "m7b5"...

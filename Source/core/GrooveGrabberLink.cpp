@@ -51,6 +51,7 @@ namespace ss
                 juce::StringArray names;
                 if (s.ownChords) names = s.chords;
                 for (auto& [beat, name] : s.beatChords) names.add (name);
+                for (auto& [step, name] : s.stepChords) names.add (name);
                 for (auto& n : names)
                 {
                     if (n.length() > 1 && n[1] == '#') ++sharps;

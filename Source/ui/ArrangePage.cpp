@@ -1535,12 +1535,12 @@ namespace ss::ui
             for (size_t i = 0; i < proc.song.arrangement.sections.size(); ++i)
                 if (proc.song.arrangement.sections[i].name == name)
                 {
-                    before.push_back ({ (int) i, chordsByBeat (plan, proc.song.arrangement.sections[i]) });
+                    before.push_back ({ (int) i, chordsByStep (plan, proc.song.arrangement.sections[i]) });
                     break;
                 }
         edit ([this, section, names] (Arrangement& a) { for (auto& name : names) copySectionChords (a, plan, section, name); });
         for (auto& [i, chords] : before)
-            proc.song.followChords (i, chords, chordsByBeat (plan, proc.song.arrangement.sections[(size_t) i]), {}, 1.0);
+            proc.song.followChords (i, chords, chordsByStep (plan, proc.song.arrangement.sections[(size_t) i]), {}, 1.0 / stepsPerBeat);
         changed();
     }
 

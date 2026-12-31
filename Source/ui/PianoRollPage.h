@@ -123,6 +123,7 @@ namespace ss::ui
         // (or one note: `oneNote`, see chordOrNote) go in. An empty chord: Song Savant's (or the bar's) back.
         void pickChordAt (int beat, const juce::String& chord);
         void pickChordsAt (const std::vector<std::pair<int, juce::String>>& beatsAndChords);   // a few at once (one UNDO)
+        void pickChordsAtSteps (const std::vector<std::pair<int, juce::String>>& stepsAndChords);   // the same, on 16ths (1.27.0)
         void resetChords();                                  // Start over: Song Savant's chords back (your notes follow)
         void clearChordsAndNotes();                          // Start over: that, and this part's notes here gone too
         // "Type a chord...": the box opens; what's typed goes in from `beat` (one bar each, from the next bar's start, or
@@ -190,7 +191,7 @@ namespace ss::ui
         void nameOwnChords();                                   // your chord part (opened or edited): the strip says its chords
         void chordsChanged();
         std::vector<Chord> chordsHere() const;              // the open section's chord for each bar
-        std::vector<Chord> beatsHere() const;               // ... and for each beat
+        std::vector<Chord> stepsHere() const;               // ... and for each 16th (a chord can change between beats)
         void followChords (const std::vector<Chord>& before);   // your notes follow the chords that changed
         std::vector<PatternNote> ghostNotes;
         std::vector<juce::Colour> ghostColours;

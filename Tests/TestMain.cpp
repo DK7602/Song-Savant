@@ -891,7 +891,8 @@ namespace
                 {
                     juce::String bad2;
                     juce::StringArray out;
-                    for (auto& tc : ss::chordsWithBeats (typed, bad2)) out.add (tc.name + ":" + juce::String (tc.beats));
+                    for (auto& tc : ss::chordsWithBeats (typed, bad2))
+                        out.add (tc.name + ":" + (tc.steps % 4 == 0 ? juce::String (tc.steps / 4) : juce::String (tc.steps / 4.0)));
                     return bad2.isNotEmpty() ? "?" + bad2 : out.joinIntoString (" ");
                 };
                 const auto owner = beats ("Fm9, Bb13, Ebmaj9, Cm9 (1 beat), Dm7b5 (1 beat). Bb7 (2 beats)");
@@ -902,6 +903,19 @@ namespace
                 check (owner == "Fm9:0 Bb13:0 Ebmaj9:0 Cm9:1 Dm7b5:1 Bb7:2" && bars == "Fm9:0 Bb13:0 Ebmaj9:0 Cm9:1 Dm7b5:1 Bb7:0"
                            && slash == "Cm9:2 Dm7b5:1 Bb7:0" && two == "Am:0 F:2 C:0 G:0" && onto == "Cm9:2 G7:2",
                        "chords with their beats: " + owner + " / " + bars + " / " + slash + " / " + two + " / " + onto);
+                // (1.27.0) note lengths: 1/8 an 8th (half a beat), 1/4 a beat, dotted, the words, and beats with a point
+                const auto lengths = beats ("C (1/8) G (1/4) Am (1/2) F (1/16) Dm (1/4.) Em (3/8) Bb (1/1)");
+                const auto words = beats ("C (8th) G (quarter) Am (half note) F (dotted quarter) Dm (whole) Em (16th)");
+                const auto points = beats ("C (.5) G (1.5) Am(.25) F (2.75 beats)");
+                const auto inBars = beats ("| C (1/8) G | Am |");
+                const auto chordStays = beats ("C7(9) G7(b9)");
+                const auto triplet = beats ("C (1/12) G");
+                const auto tooShort = beats ("C (1/32) G");
+                check (lengths == "C:0.5 G:1 Am:2 F:0.25 Dm:1.5 Em:1.5 Bb:4" && words == "C:0.5 G:1 Am:2 F:1.5 Dm:4 Em:0.25"
+                           && points == "C:0.5 G:1.5 Am:0.25 F:2.75" && inBars == "C:0.5 G:0 Am:0" && chordStays == "?C7(9)"
+                           && triplet == "?(1/12)" && tooShort == "?(1/32)",
+                       "chords with note lengths: " + lengths + " / " + words + " / " + points + " / " + inBars + " / " + chordStays + " / "
+                           + triplet + " / " + tooShort);
             }
             const auto r1 = ss::chordFromRoman (juce::String::fromUTF8 ("vii\xc3\xb8" "7"), 0, false, false);
             const auto r2 = ss::chordFromRoman ("ii9", 0, false, false);
@@ -2739,6 +2753,30 @@ namespace
                        && cb[2].name == "G" && cb[10].name == "G" && cb[12].name == "F" && ! ss::copySectionChords (b, plan, 0, "Verse")
                        && ! ss::copySectionChords (b, plan, 0, "Bridge"),
                    "Copy these chords to...: the verse's Am F (G on beat 3) in every chorus, repeated over its 4 bars");
+        }
+        {
+            // (1.27.0) a chord between beats: an E from the "and" of beat 1 (the 3rd 16th), to the next change (the G)
+            auto c = a;
+            ss::setStepChord (c, plan, 0, 2, "E");
+            ss::setStepChord (c, plan, 0, 12, "Dm");                     // (on a beat: the beat's chord)
+            const auto steps = ss::chordsByStep (plan, c.sections[0]);
+            const auto beats = ss::chordsByBeat (plan, c.sections[0]);
+            const auto saved = ss::Arrangement::fromXml (*c.toXml());
+            auto d = c;
+            ss::ArrangementSection chorus;
+            chorus.name = "Chorus";
+            chorus.bars = 4;
+            d.sections.push_back (chorus);
+            const bool copied = ss::copySectionChords (d, plan, 0, "Chorus");
+            const auto copiedSteps = ss::chordsByStep (plan, d.sections[2]);
+            auto e = c;
+            ss::clearSectionChords (e, 0);
+            check (steps.size() == 32 && steps[0].name == "Am" && steps[1].name == "Am" && steps[2].name == "E" && steps[7].name == "E"
+                       && steps[8].name == "G" && steps[12].name == "Dm" && steps[16].name == "F" && beats[0].name == "Am" && beats[1].name == "E"
+                       && c.sections[0].stepChords.count (2) == 1 && c.sections[1].stepChords.count (2) == 1 && c.sections[0].beatChords.count (3) == 1
+                       && saved.sections[0].stepChords == c.sections[0].stepChords && copied && copiedSteps[2].name == "E" && copiedSteps[18].name == "F" && copiedSteps[34].name == "E"
+                       && ! e.sections[0].midBarChords() && ss::hasOwnChords (c, 0),
+                   "a chord between beats (an E on the 'and' of beat 1): to the next change, saved, copied, cleared");
         }
         ss::setBeatChord (a, plan, 0, 2, {});
         ss::setBeatChord (a, plan, 0, 6, "C");
@@ -5056,6 +5094,44 @@ namespace
                                                  && byBeat[24].name == "Ebmaj9" && byBeat[28].name == "Cm9" && byBeat[29].name == "Dm7b5"
                                                  && byBeat[30].name == "Bb7" && byBeat[31].name == "Bb7";
                             check (lastBar, "typed with beats: bar 8 is Cm9 (beat 1), Dm7b5 (beat 2), Bb7 (beats 3 and 4)");
+                            {
+                                // (1.27.0) note lengths: C for an 8th, G for a beat, Am for an 8th, in bar 7; the notes go in on
+                                // the 16ths, the strip shows them, and a triplet is refused with what to type
+                                roll.setPutsOneNote (false);
+                                roll.showTypeChords (24);
+                                tp.box.setText ("C (1/8) G (1/4) Am (1/8)", false);
+                                tp.finish (true);
+                                const auto said = roll.getStatus();
+                                const auto& hook3 = proc.song.arrangement.sections[2];
+                                const auto bySteps = ss::chordsByStep (proc.song.partsPlan(), hook3);
+                                std::map<double, double> starts;                 // where the notes in bar 7 start, and how long
+                                for (auto& n : roll.getEditor().notes())
+                                    if (n.n.start >= 24.0 - 1e-6 && n.n.start < 28.0) starts[n.n.start] = juce::jmax (starts[n.n.start], n.n.length);
+                                const bool steps = bySteps[96].name == "C" && bySteps[97].name == "C" && bySteps[98].name == "G" && bySteps[101].name == "G"
+                                                   && bySteps[102].name == "Am" && bySteps[111].name == "Am" && hook3.stepChords.count (98) == 1
+                                                   && hook3.stepChords.count (102) == 1;
+                                const bool notes = starts.count (24.0) == 1 && starts.count (24.5) == 1 && starts.count (25.5) == 1
+                                                   && std::abs (starts[24.0] - 0.5) < 1e-6 && std::abs (starts[24.5] - 1.0) < 1e-6;
+                                check (! tp.isOpen() && steps && notes && said.startsWith ("C (an 8th) G (1 beat) Am (an 8th) in the Hook from bar 7"),
+                                       "typed with note lengths: C (1/8) G (1/4) Am (1/8): on the 16ths, notes and strip (" + said + ")");
+                                {
+                                    auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
+                                    auto f = dir.getChildFile ("piano-roll-note-lengths.png");
+                                    f.deleteFile();
+                                    juce::FileOutputStream out (f);
+                                    juce::PNGImageFormat png;
+                                    check (out.openedOk() && png.writeImageToStream (img, out), "wrote piano-roll-note-lengths.png");
+                                }
+                                roll.showTypeChords (24);
+                                tp.box.setText ("C (1/12) G", false);
+                                tp.finish (true);
+                                check (tp.isOpen() && tp.getProblem().startsWith ("Song Savant can't place (1/12)") && hook3.stepChords.count (98) == 1,
+                                       "a triplet length is refused, with what to type: " + tp.getProblem());
+                                tp.finish (false);
+                                roll.showTypeChords (24);                        // (bar 7 back as it was: Ebmaj9)
+                                tp.box.setText ("Ebmaj9", false);
+                                tp.finish (true);
+                            }
                             check (typeOpen && refused && asTyped && fm9 && bb13 && ebmaj9,
                                    "TYPE A CHORD: Cxyz is refused and nothing changes; Fm9 Bb13 EbMaj9 Cm9 goes in one bar each, repeated, and "
                                    "plays its 9ths and 13ths (" + juce::String ((int) typeOpen) + juce::String ((int) refused) + juce::String ((int) asTyped)

@@ -37,6 +37,10 @@ namespace ss
         // Chords you put in mid-bar (the piano roll's strip, on beat 2, 3 or 4): beats from the section's start ->
         // the chord, from there to the end of its bar. A bar's first beat is its chord in `chords`.
         std::map<int, juce::String> beatChords;
+        // Chords that start between beats (1.27.0, typed with a note length: "C (1/8) G (1/4)"): the 16th from the
+        // section's start (beat x 4 + 1, 2 or 3) -> the chord, from there to the next change or the end of its bar
+        std::map<int, juce::String> stepChords;
+        bool midBarChords() const                 { return ! beatChords.empty() || ! stepChords.empty(); }
         juce::String modeFor (const juce::String& role) const;
         juce::String patternFor (const juce::String& role) const;   // the pattern the part plays here: its own, or the section's name
     };
@@ -97,11 +101,16 @@ namespace ss
     // it's that bar's chord (setSectionChord); on another beat it plays from there to the bar's end. An empty chord
     // takes a mid-bar one away (on a first beat: Song Savant's chord back). Song Savant's own parts follow the bars' chords.
     void setBeatChord (Arrangement&, const PartsPlan&, int section, int beat, const juce::String& chord);
+    // The same on a 16th (1.27.0): `step` is 16ths from the section's start; on a beat it's setBeatChord, between beats
+    // the chord plays from there to the next change or its bar's end
+    void setStepChord (Arrangement&, const PartsPlan&, int section, int step, const juce::String& chord);
     // "Copy these chords to...": a section's chords (each bar's, and yours mid-bar) given to every section named
     // `toName`, bar for bar; a longer section repeats them, a shorter one takes the first bars. False: no such section.
     bool copySectionChords (Arrangement&, const PartsPlan&, int fromSection, const juce::String& toName);
     // The chord on each beat of a section (its bars x 4): the bars' chords, and yours from a mid-bar beat on
     std::vector<Chord> chordsByBeat (const PartsPlan&, const ArrangementSection&);
+    // The chord on each 16th (its bars x 16): the bars' chords, and yours from a beat or a 16th on (1.27.0)
+    std::vector<Chord> chordsByStep (const PartsPlan&, const ArrangementSection&);
     std::vector<Chord> styleChords (const PartsPlan&, const ArrangementSection&);   // what Song Savant would play there
 
     // ---- Patterns (the piano roll). A part plays one pattern per section name ("Chorus": every chorus), unless a

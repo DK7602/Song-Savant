@@ -154,8 +154,8 @@ namespace ss::ui
         void updateCopy();
     };
 
-    // "Type a chord...": one chord or a few ("Fm9 Bb13 Ebmaj9 Cm9", one bar each; "Cm9 (1) Dm7b5 (1) Bb7 (2)" or
-    // "Fm9 | Cm9 Dm7b5 Bb7" for a few in a bar: chordsWithBeats), then Enter or PUT IN. A chord Song
+    // "Type a chord...": one chord or a few ("Fm9 Bb13 Ebmaj9 Cm9", one bar each; "Cm9 (1) Dm7b5 (1) Bb7 (2)", note
+    // lengths "C (1/8) G (1/4)" or "Fm9 | Cm9 Dm7b5 Bb7" for a few in a bar: chordsWithBeats), then Enter or PUT IN. A chord Song
     // Savant doesn't know is said in red and the box stays; Esc or CANCEL: nothing.
     class TypeChordsPanel : public juce::Component
     {

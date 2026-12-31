@@ -688,6 +688,20 @@ Built in steps, each one a build the owner can try:
     for a chord with stray notes still uses only the plain kinds (a C with a stray F is C, not Cadd11).
   - START OVER at the bottom of the menu: "Clear the chords I picked" (what "All of Song Savant's chords" was) and
     "Clear them and this part's notes" (`clearChordsAndNotes`, UNDO brings the notes back).
+- **Chords between beats, typed as note lengths** *(1.27.0; the owner: "please add quarter and half bars too (.25) (.5)
+  when i type", then "what if i just typed C (1/8), G (1/4) and we add the option to do by note length")*: in TYPE A
+  CHORD, a bracket after a chord can be a note length (`typedLength`: 1/16, 1/8, 1/4, 1/2, 1/1, 3/8, dotted "1/4.", the
+  words 8th / quarter / half / whole / 16th / dotted quarter) or beats with a point (.5, 1.5); whole numbers stay beats,
+  as before. `TypedChord::steps` is in 16ths (`stepsPerBeat` 4); anything shorter than a 16th or not a whole number of
+  16ths (a triplet) is refused, in red, with what to type. A chord between beats lives in
+  `ArrangementSection::stepChords` (16th from the section's start -> chord, beside `beatChords`; "StepChord" in the
+  song file, which older versions pass over), set with `setStepChord` (on a beat it's `setBeatChord`), read with
+  `chordsByStep` (`chordsByBeat` is the chord at each beat's start, so the coach, Groove Grabber's key and the rest
+  see it from the next beat). Saving, clearing, copying, a section's new length, `hasOwnChords` and the coach's
+  `sameSong` know them; Song Savant's suggested parts split and follow at them; the piano roll's strip draws them
+  where they start, typed and picked chords go in on 16ths (`pickChordsAtSteps`) and your notes follow per 16th
+  (`stepsHere`, span 1/4). Also: STAMP CHORDS' THIS BAR stamps the chord under the click (it took the bar's first
+  chord, so a bar's second chord never came), and the chord chips list the chords that change mid-bar.
 - **Song Savant's own drags never drop back in** *(1.26.1; Groove Grabber 1.0.46 took a Kick drag let go over its own
   window back in as a new pattern and the owner thought the other drums were gone: Groove Grabber 1.0.47 fixed it and
   its session passed the warning on)*: Song Savant's drop targets take MIDI too, and on the drum piano roll a drop pastes

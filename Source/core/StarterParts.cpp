@@ -763,34 +763,74 @@ namespace ss
         return out;
     }
 
+    int typedLength (const juce::String& inBrackets, bool onto)
+    {
+        auto t = inBrackets.trim().toLowerCase();
+        bool dotted = false;
+        if (t.startsWith ("dotted ")) { dotted = true; t = t.substring (7).trim(); }
+        if (t.endsWith (" note")) t = t.dropLastCharacters (5).trim();
+        if (t.endsWithChar ('.') && t.containsChar ('/')) { dotted = true; t = t.dropLastCharacters (1).trim(); }
+        double beats = -1.0;
+        bool word = false;
+        const std::pair<const char*, double> names[] = { { "whole", 4.0 }, { "half", 2.0 }, { "quarter", 1.0 }, { "8th", 0.5 }, { "eighth", 0.5 },
+                                                         { "16th", 0.25 }, { "sixteenth", 0.25 } };
+        for (auto& [name, b] : names) if (t == name) { beats = b; word = true; }
+        if (beats < 0.0 && t.containsChar ('/'))
+        {
+            // a note length: 1/8 is an 8th (half a beat), 1/4 a beat, 3/8 three 8ths
+            const auto top = t.upToFirstOccurrenceOf ("/", false, false).trim(), bottom = t.fromFirstOccurrenceOf ("/", false, false).trim();
+            if (! top.containsOnly ("0123456789") || ! bottom.containsOnly ("0123456789") || top.isEmpty() || bottom.isEmpty()) return 0;
+            const int a = top.getIntValue(), b = bottom.getIntValue();
+            if (a <= 0 || b <= 0) return -1;
+            beats = 4.0 * a / b;
+            word = true;
+        }
+        if (beats < 0.0)
+        {
+            // beats: "1", "2 beats", "1.5", ".5"
+            auto n = t;
+            if (n.endsWith ("beats")) { n = n.dropLastCharacters (5).trim(); word = true; }
+            else if (n.endsWith ("beat")) { n = n.dropLastCharacters (4).trim(); word = true; }
+            if (n.isEmpty() || ! n.containsOnly ("0123456789.") || n.indexOfChar ('.') != n.lastIndexOfChar ('.') || n == ".") return 0;
+            const bool decimal = n.containsChar ('.');
+            beats = n.getDoubleValue();
+            // "C7(9)" is a chord: a whole number written onto the chord is a length only up to 4
+            if (onto && ! word && ! decimal && beats > 4.0) return 0;
+            if (decimal) word = true;
+        }
+        juce::ignoreUnused (word);
+        if (dotted) beats *= 1.5;
+        const double steps = beats * stepsPerBeat;
+        if (beats <= 0.0 || std::abs (steps - std::round (steps)) > 1.0e-6 || steps > 16 * stepsPerBeat) return -1;
+        return (int) std::lround (steps);
+    }
+
     std::vector<TypedChord> chordsWithBeats (const juce::String& text, juce::String& notKnown)
     {
         notKnown.clear();
-        // "(1)", "(2 beats)", "( 1 beat )": a chord's beats, as " @N " ("C7(9)" is a chord: only 1..4 when it's
-        // written onto the chord, any number up to 16 with a space before it or the word "beat")
+        // "(1)", "(2 beats)", "(1/8)", "(.5)": a chord's length, as " @N " in 16ths ("C7(9)" is a chord: only 1..4
+        // when it's written onto the chord, any number up to 16 with a space before it or the word "beat")
         juce::String t;
         for (int i = 0; i < text.length();)
         {
             if (text[i] == '(')
             {
-                int j = i + 1;
-                while (j < text.length() && text[j] == ' ') ++j;
-                int k = j;
-                while (k < text.length() && juce::CharacterFunctions::isDigit (text[k])) ++k;
-                if (k > j)
+                const int close = text.indexOfChar (i, ')');
+                if (close > i)
                 {
-                    const int n = text.substring (j, k).getIntValue();
-                    int m = k;
-                    while (m < text.length() && text[m] == ' ') ++m;
-                    bool word = false;
-                    if (text.substring (m).startsWithIgnoreCase ("beats")) { m += 5; word = true; }
-                    else if (text.substring (m).startsWithIgnoreCase ("beat")) { m += 4; word = true; }
-                    while (m < text.length() && text[m] == ' ') ++m;
                     const bool spaced = i == 0 || text[i - 1] == ' ' || text[i - 1] == ',';
-                    if (m < text.length() && text[m] == ')' && n >= 1 && n <= 16 && (word || spaced || n <= 4))
+                    const int steps = typedLength (text.substring (i + 1, close), ! spaced);
+                    if (steps > 0)
                     {
-                        t << " @" << n << " ";
-                        i = m + 1;
+                        t << " @" << steps << " ";
+                        i = close + 1;
+                        continue;
+                    }
+                    if (steps < 0)
+                    {
+                        // a length it can't place: say which (a triplet, shorter than a 16th...)
+                        if (notKnown.isEmpty()) notKnown = text.substring (i, close + 1);
+                        i = close + 1;
                         continue;
                     }
                 }
@@ -800,7 +840,7 @@ namespace ss
         }
         t = t.replace (",", " ").replace (" - ", " ").replace (";", " ");
 
-        struct Item { juce::String name; int beats = -1, holds = 0; };
+        struct Item { juce::String name; int steps = -1, holds = 0; };
         auto read = [&notKnown] (const juce::String& part, bool bars)
         {
             std::vector<Item> items;
@@ -810,7 +850,7 @@ namespace ss
             {
                 while (w.endsWithChar ('.')) w = w.dropLastCharacters (1);     // "(1 beat). Bb7": the full stop
                 if (w.isEmpty() || w == "-") continue;
-                if (w.startsWithChar ('@')) { if (! items.empty() && items.back().beats < 0) items.back().beats = w.substring (1).getIntValue(); continue; }
+                if (w.startsWithChar ('@')) { if (! items.empty() && items.back().steps < 0) items.back().steps = w.substring (1).getIntValue(); continue; }
                 if (w == "/" && bars && ! items.empty()) { ++items.back().holds; continue; }
                 if (auto c = chordFromTyped (w)) items.push_back ({ c->name });
                 else if (notKnown.isEmpty()) notKnown = w;
@@ -821,10 +861,11 @@ namespace ss
         std::vector<TypedChord> out;
         if (! t.containsChar ('|'))
         {
-            for (auto& it : read (t, false)) out.push_back ({ it.name, juce::jmax (0, it.beats) });
+            for (auto& it : read (t, false)) out.push_back ({ it.name, juce::jmax (0, it.steps) });
             return out;
         }
-        // bar lines: the chords between two share that bar
+        // bar lines: the chords between two share that bar (whole beats where they can)
+        const int perBar = 4 * stepsPerBeat;
         for (auto& bar : juce::StringArray::fromTokens (t, "|", ""))
         {
             auto items = read (bar, true);
@@ -832,16 +873,18 @@ namespace ss
             bool slashes = false;
             for (auto& it : items) slashes = slashes || it.holds > 0;
             int given = 0, open = 0;
-            for (auto& it : items) { if (it.beats > 0) given += it.beats; else ++open; }
-            const int left = juce::jmax (open, 4 - given), share = open > 0 ? left / open : 0;
+            for (auto& it : items) { if (it.steps > 0) given += it.steps; else ++open; }
+            const int left = juce::jmax (open * stepsPerBeat, perBar - given);
+            int share = open > 0 ? (left / open) / stepsPerBeat * stepsPerBeat : 0;
+            if (open > 0 && share == 0) share = juce::jmax (1, left / open);
             int seen = 0;
             for (auto& it : items)
             {
-                int b = it.beats;
-                if (b <= 0) b = slashes ? 1 + it.holds : (++seen == open ? left - share * (open - 1) : share);   // the last one: what's left
-                out.push_back ({ it.name, b });
+                int st = it.steps;
+                if (st <= 0) st = slashes ? stepsPerBeat * (1 + it.holds) : (++seen == open ? left - share * (open - 1) : share);   // the last one: what's left
+                out.push_back ({ it.name, st });
             }
-            out.back().beats = 0;                   // the bar's last chord: to its end (the next bar line starts the next bar)
+            out.back().steps = 0;                   // the bar's last chord: to its end (the next bar line starts the next bar)
         }
         return out;
     }

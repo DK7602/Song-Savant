@@ -887,21 +887,32 @@ namespace ss::ui
                     g.fillRect ((float) beatX (bar * 4.0 + beat), ruler.getY() + timeH - 6.0f, 1.0f, 6.0f);
                     g.fillRect ((float) beatX (bar * 4.0 + beat), ruler.getBottom() - 8.0f, 1.0f, 5.0f);
                 }
-                // your chords from a mid-bar beat on
+                // your chords from a mid-bar beat (or a 16th between beats, 1.27.0) on, each to its bar's end (the next over it)
                 if (page.section >= 0 && page.section < (int) arr.sections.size())
+                {
+                    const auto& sec = arr.sections[(size_t) page.section];
+                    const int perBar = 4 * stepsPerBeat;
+                    std::vector<std::pair<int, juce::String>> mids;          // 16ths into the bar, the chord
                     for (int beat = 1; beat < 4; ++beat)
-                        if (auto it = arr.sections[(size_t) page.section].beatChords.find (bar * 4 + beat); it != arr.sections[(size_t) page.section].beatChords.end())
-                        {
-                            const float bx = (float) beatX (bar * 4.0 + beat);
-                            g.setColour (p.panelHi);
-                            g.fillRect (bx, ruler.getY() + timeH + 2.0f, (float) pxPerBeat * (4 - beat), 21.0f);
-                            g.setColour (p.gold.withAlpha (0.7f));
-                            g.fillRect (bx, ruler.getY() + timeH + 1.0f, 1.0f, ruler.getHeight() - timeH - 4.0f);
-                            g.setColour (p.gold);
-                            g.setFont (sans (12.5f, true));
-                            g.drawText (it->second, juce::Rectangle<float> (bx + 4.0f, ruler.getY() + timeH + 4.0f, (float) pxPerBeat * (4 - beat) - 6.0f, 19.0f),
-                                        juce::Justification::centredLeft, true);
-                        }
+                        if (auto it = sec.beatChords.find (bar * 4 + beat); it != sec.beatChords.end()) mids.push_back ({ beat * stepsPerBeat, it->second });
+                    if (! sec.stepChords.empty())
+                        for (int st = 1; st < perBar; ++st)
+                            if (st % stepsPerBeat != 0)
+                                if (auto it = sec.stepChords.find (bar * perBar + st); it != sec.stepChords.end()) mids.push_back ({ st, it->second });
+                    std::sort (mids.begin(), mids.end());
+                    for (auto& [st, name] : mids)
+                    {
+                        const double at = bar * 4.0 + st / (double) stepsPerBeat;
+                        const float bx = (float) beatX (at), w = (float) (pxPerBeat * (bar * 4.0 + 4.0 - at));
+                        g.setColour (p.panelHi);
+                        g.fillRect (bx, ruler.getY() + timeH + 2.0f, w, 21.0f);
+                        g.setColour (p.gold.withAlpha (0.7f));
+                        g.fillRect (bx, ruler.getY() + timeH + 1.0f, 1.0f, ruler.getHeight() - timeH - 4.0f);
+                        g.setColour (p.gold);
+                        g.setFont (sans (12.5f, true));
+                        g.drawText (name, juce::Rectangle<float> (bx + 4.0f, ruler.getY() + timeH + 4.0f, w - 6.0f, 19.0f), juce::Justification::centredLeft, true);
+                    }
+                }
             }
             if (page.looping && page.loopTo > page.loopFrom)
             {
@@ -1958,7 +1969,7 @@ namespace ss::ui
         stampChords.clear();
         stampChords.push_back ({ "THIS BAR", std::nullopt });
         if (section >= 0 && section < (int) proc.song.arrangement.sections.size())
-            for (auto& c : sectionChords (plan, proc.song.arrangement.sections[(size_t) section]))
+            for (auto& c : stepsHere())                  // (the chords mid-bar too, in the order they come)
             {
                 bool seen = false;
                 for (auto& sc : stampChords) seen = seen || sc.name == c.name;
@@ -2167,10 +2178,10 @@ namespace ss::ui
             int target = -1;
             for (size_t i = 0; i < a.sections.size() && target < 0; ++i) if (a.sections[i].name == name) target = (int) i;
             if (target < 0) continue;
-            const auto before = chordsByBeat (plan, a.sections[(size_t) target]);
+            const auto before = chordsByStep (plan, a.sections[(size_t) target]);
             if (! copySectionChords (a, plan, section, name)) continue;
-            const auto after = chordsByBeat (plan, a.sections[(size_t) target]);
-            proc.song.followChords (target, before, after, {}, 1.0);      // your notes there follow; Song Savant's do by themselves
+            const auto after = chordsByStep (plan, a.sections[(size_t) target]);
+            proc.song.followChords (target, before, after, {}, 1.0 / stepsPerBeat);   // your notes there follow; Song Savant's do by themselves
         }
         status = "The " + a.sections[(size_t) section].name + "'s chords copied to: " + names.joinIntoString (", ");
         chordsChanged();
@@ -2250,14 +2261,23 @@ namespace ss::ui
 
     void PianoRollPage::pickChordsAt (const std::vector<std::pair<int, juce::String>>& picks)
     {
+        std::vector<std::pair<int, juce::String>> steps;
+        for (auto& [beat, chord] : picks) steps.push_back ({ beat * stepsPerBeat, chord });
+        pickChordsAtSteps (steps);
+    }
+
+    void PianoRollPage::pickChordsAtSteps (const std::vector<std::pair<int, juce::String>>& picks)
+    {
         const auto& a = proc.song.arrangement;
         if (section < 0 || section >= (int) a.sections.size() || picks.empty()) return;
         const bool oneNote = putsOneNote();                   // (decided before anything changes)
-        const auto before = beatsHere();
-        for (auto& [beat, chord] : picks) setBeatChord (proc.song.arrangement, plan, section, beat, chord);
-        const auto after = beatsHere();
+        const double span = 1.0 / stepsPerBeat;
+        const int perBar = 4 * stepsPerBeat;
+        const auto before = stepsHere();
+        for (auto& [step, chord] : picks) setStepChord (proc.song.arrangement, plan, section, step, chord);
+        const auto after = stepsHere();
         // your other parts' notes follow; Song Savant's follow by themselves
-        proc.song.followChords (section, before, after, role, 1.0);
+        proc.song.followChords (section, before, after, role, span);
         if (! isDrums())
         {
             if (! proc.song.isMine (section, role)) load();   // Song Savant's part here: as it is for the new chords
@@ -2266,21 +2286,22 @@ namespace ss::ui
             if (proc.song.isMine (section, role))
                 for (size_t i = 0; i < before.size() && i < after.size(); ++i)
                     if (before[i].name != after[i].name)
-                        notes = followChord (notes, (double) i, (double) i + 1.0, before[i], after[i], plan.key);
-            // a chord picked: it goes in on that beat, in the keys you can see (what started there makes way, its length
-            // and how hard it played kept)
-            for (auto& [beat, chord] : picks)
+                        notes = followChord (notes, (double) i * span, (double) (i + 1) * span, before[i], after[i], plan.key);
+            // a chord picked: it goes in on that beat (or 16th), in the keys you can see (what started there makes way, its
+            // length and how hard it played kept)
+            for (auto& [step, chord] : picks)
             {
                 const auto c = chordFromName (chord);
-                if (! c.has_value() || beat >= (int) after.size()) continue;
+                if (! c.has_value() || step >= (int) after.size()) continue;
+                const double beat = step * span;
                 double keepLength = 0.0;
                 int velocity = 0;
                 for (auto& n : notes)
                     if (std::abs (n.start - beat) < 0.06) { keepLength = juce::jmax (keepLength, n.length); velocity = juce::jmax (velocity, n.velocity); }
                 // otherwise as long as the chord lasts (to its bar's end at most), and not over the next note
-                int end = beat + 1;
-                while (end < (int) after.size() && end % 4 != 0 && after[(size_t) end].name == after[(size_t) beat].name) ++end;
-                double until = end;
+                int end = step + 1;
+                while (end < (int) after.size() && end % perBar != 0 && after[(size_t) end].name == after[(size_t) step].name) ++end;
+                double until = end * span;
                 for (auto& n : notes) if (n.start > beat + 0.06) until = juce::jmin (until, n.start);
                 // the octave you've been using (what's in view); else the middle of what you can see
                 const auto [low, high] = grid->visiblePitches();
@@ -2296,7 +2317,7 @@ namespace ss::ui
             {
                 editor.replaceAll (notes);
                 edited();
-                const int first = picks.front().first;
+                const double first = picks.front().first * span;
                 for (auto& n : editor.notes()) if (std::abs (n.n.start - first) < 1.0e-6) preview (n.n.note);
             }
         }
@@ -2305,7 +2326,7 @@ namespace ss::ui
 
     void PianoRollPage::resetChords()
     {
-        const auto before = beatsHere();
+        const auto before = stepsHere();
         clearSectionChords (proc.song.arrangement, section);
         followChords (before);
         chordsChanged();
@@ -2316,9 +2337,9 @@ namespace ss::ui
         // a clean start: Song Savant's chords back, and this part's notes in this section gone (UNDO brings the notes back)
         const auto& a = proc.song.arrangement;
         if (section < 0 || section >= (int) a.sections.size()) return;
-        const auto before = beatsHere();
+        const auto before = stepsHere();
         clearSectionChords (proc.song.arrangement, section);
-        proc.song.followChords (section, before, beatsHere(), role, 1.0);      // (your other parts follow)
+        proc.song.followChords (section, before, stepsHere(), role, 1.0 / stepsPerBeat);      // (your other parts follow)
         if (! isDrums() && ! editor.pattern().notes.empty())
         {
             editor.replaceAll ({});
@@ -2348,26 +2369,42 @@ namespace ss::ui
         juce::String notKnown;
         const auto typedChords = chordsWithBeats (typed, notKnown);
         if (notKnown.isNotEmpty())
+        {
+            if (notKnown.startsWithChar ('(') && notKnown.endsWithChar (')') && typedLength (notKnown.substring (1, notKnown.length() - 1), false) < 0)
+                return "Song Savant can't place " + notKnown + ": a chord can last a 16th (1/16) or longer, in 16ths (1/8, 1/4, 3/8, 1/2, dotted 1/4.), "
+                       "or beats (1, 2, 1.5), up to 16 beats. Triplets aren't in yet.";
             return "Song Savant doesn't know \"" + notKnown + "\" as a chord. Try a letter, then the kind: Fm9, Bb13, Ebmaj9, C#m7b5, Gsus4, D/F#"
-                   " (and a chord's beats in brackets after it: Cm9 (1)).";
+                   " (and how long in brackets after it: Cm9 (1) for a beat, C (1/8) for an 8th note).";
+        }
         if (typedChords.empty()) return "Type a chord first, like Fm9.";
         const auto& s = a.sections[(size_t) section];
-        const int total = s.bars * 4;
-        // each chord from where the one before it ends: a bar each, or the beats it says (1.24.3: Cm9 (1) Dm7b5 (1) Bb7 (2))
+        const int perBar = 4 * stepsPerBeat, total = s.bars * perBar, from = beat * stepsPerBeat;
+        // how long, in words: "1 beat", "an 8th", "1.5 beats"
+        auto howLong = [] (int steps)
+        {
+            if (steps % stepsPerBeat == 0) return juce::String (steps / stepsPerBeat) + (steps == stepsPerBeat ? " beat" : " beats");
+            if (steps == 1) return juce::String ("a 16th");
+            if (steps == 2) return juce::String ("an 8th");
+            if (steps == 3) return juce::String ("a dotted 8th");
+            const int rest = steps % stepsPerBeat;
+            return juce::String (steps / stepsPerBeat) + (rest == 1 ? ".25" : rest == 2 ? ".5" : ".75") + " beats";
+        };
+        // each chord from where the one before it ends: a bar each, or as long as it says (1.24.3: Cm9 (1) Dm7b5 (1)
+        // Bb7 (2); 1.27.0: note lengths, C (1/8) G (1/4), in 16ths)
         std::vector<std::pair<int, juce::String>> picks;
         juce::StringArray said;
         std::set<int> picked;
-        int at = beat, placed = 0;
+        int at = from, placed = 0;
         for (size_t i = 0; at < total && (i < typedChords.size() || repeat); ++i)
         {
             const auto& tc = typedChords[i % typedChords.size()];
-            const int length = juce::jmin (tc.beats > 0 ? tc.beats : 4 - at % 4, total - at);
+            const int length = juce::jmin (tc.steps > 0 ? tc.steps : perBar - at % perBar, total - at);
             picks.push_back ({ at, tc.name });
             picked.insert (at);
-            for (int b = (at / 4 + 1) * 4; b < at + length; b += 4) { picks.push_back ({ b, tc.name }); picked.insert (b); }   // held over a bar line
+            for (int b = (at / perBar + 1) * perBar; b < at + length; b += perBar) { picks.push_back ({ b, tc.name }); picked.insert (b); }   // held over a bar line
             if (i < typedChords.size())
             {
-                said.add (length % 4 == 0 && at % 4 == 0 ? tc.name : tc.name + " (" + juce::String (length) + (length == 1 ? " beat)" : " beats)"));
+                said.add (length % perBar == 0 && at % perBar == 0 ? tc.name : tc.name + " (" + howLong (length) + ")");
                 ++placed;
             }
             at += length;
@@ -2375,8 +2412,10 @@ namespace ss::ui
         const int leftOver = (int) typedChords.size() - placed;
         // what you typed is the whole of those beats: a chord that was halfway through one of them goes
         for (auto& [b, name] : s.beatChords)
-            if (b > beat && b < at && picked.count (b) == 0) picks.push_back ({ b, {} });
-        pickChordsAt (picks);
+            if (const int st = b * stepsPerBeat; st > from && st < at && picked.count (st) == 0) picks.push_back ({ st, {} });
+        for (auto& [st, name] : s.stepChords)
+            if (st > from && st < at && picked.count (st) == 0) picks.push_back ({ st, {} });
+        pickChordsAtSteps (picks);
         status = said.joinIntoString (" ") + " in the " + s.name + " from bar " + juce::String (beat / 4 + 1)
                  + (repeat ? ", repeated to its end" : juce::String())
                  + (leftOver > 0 ? " (" + juce::String (leftOver) + " more than its bars: left out)" : juce::String()) + ".";
@@ -2396,23 +2435,25 @@ namespace ss::ui
         return sectionChords (plan, a.sections[(size_t) section]);
     }
 
-    std::vector<Chord> PianoRollPage::beatsHere() const
+    std::vector<Chord> PianoRollPage::stepsHere() const
     {
         const auto& a = proc.song.arrangement;
         if (section < 0 || section >= (int) a.sections.size()) return {};
-        return chordsByBeat (plan, a.sections[(size_t) section]);
+        return chordsByStep (plan, a.sections[(size_t) section]);
     }
 
     void PianoRollPage::followChords (const std::vector<Chord>& before)
     {
-        // your own notes follow the new chords (a chord per beat): this part's here (one step for UNDO), and your other
-        // parts' in the sections that share these chords. Song Savant's own parts follow them by themselves.
-        const auto after = beatsHere();
-        proc.song.followChords (section, before, after, role, 1.0);
+        // your own notes follow the new chords (a chord per 16th, `before` from stepsHere): this part's here (one step
+        // for UNDO), and your other parts' in the sections that share these chords. Song Savant's own parts follow them
+        // by themselves.
+        const auto after = stepsHere();
+        const double span = 1.0 / stepsPerBeat;
+        proc.song.followChords (section, before, after, role, span);
         if (isDrums()) return;
         if (proc.song.isMine (section, role))
         {
-            if (editor.followChords (before, after, plan.key, 1.0)) edited();
+            if (editor.followChords (before, after, plan.key, span)) edited();
         }
         else load();                                      // Song Savant's part: its new notes for the new chords
     }
@@ -2471,11 +2512,11 @@ namespace ss::ui
         const auto* p = part();
         if (p == nullptr || stampChords.empty()) return;
         std::optional<Chord> chord = stampChords[(size_t) juce::jlimit (0, (int) stampChords.size() - 1, stampIndex)].chord;
-        if (! chord.has_value())           // THIS BAR: the song's chord where you clicked
+        if (! chord.has_value())           // THIS BAR: the song's chord where you clicked (on that beat, or 16th: 1.27.0)
         {
-            const auto chords = sectionChords (plan, proc.song.arrangement.sections[(size_t) section]);
+            const auto chords = stepsHere();
             if (chords.empty()) return;
-            chord = chords[(size_t) juce::jlimit (0, (int) chords.size() - 1, (int) std::floor (beat / 4.0))];
+            chord = chords[(size_t) juce::jlimit (0, (int) chords.size() - 1, (int) std::floor (beat * stepsPerBeat + 1.0e-6))];
         }
         const auto intervals = voiced (*chord);
         editor.stampChord (beat, pitch, chord->root % 12, intervals);

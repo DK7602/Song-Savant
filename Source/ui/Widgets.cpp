@@ -569,8 +569,8 @@ namespace ss::ui
             g.setColour (p.muted);
             g.setFont (sans (11.5f));
             g.drawFittedText ("One chord, or a few with spaces between them: one bar each (Am F#m7 Bbmaj7 G/B). Two or more in a "
-                              "bar: put each one's beats in brackets, Cm9 (1) Dm7b5 (1) Bb7 (2), or bar lines between bars, "
-                              "Fm9 | Bb13 | Cm9 Dm7b5 Bb7.", hint.toNearestInt(), juce::Justification::centredLeft, 3);
+                              "bar: put how long in brackets, in beats, Cm9 (1) Dm7b5 (1) Bb7 (2), or as a note, C (1/8) G (1/4), "
+                              "or bar lines between bars, Fm9 | Bb13 | Cm9 Dm7b5 Bb7.", hint.toNearestInt(), juce::Justification::centredLeft, 3);
         }
     }
 

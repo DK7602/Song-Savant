@@ -294,7 +294,7 @@ namespace ss
         bool underOwnChords (const Arrangement& a, const juce::String& role, const juce::String& name)
         {
             for (auto& s : a.sections)
-                if (s.patternFor (role) == name && (s.ownChords || ! s.beatChords.empty())) return true;
+                if (s.patternFor (role) == name && (s.ownChords || s.midBarChords())) return true;
             return false;
         }
 
@@ -327,6 +327,8 @@ namespace ss
                 for (auto& name : s.chords)
                     if (auto c = chordFromName (name)) chords.push_back (*c);
             for (auto& [beat, name] : s.beatChords)
+                if (auto c = chordFromName (name)) chords.push_back (*c);
+            for (auto& [step, name] : s.stepChords)
                 if (auto c = chordFromName (name)) chords.push_back (*c);
         }
         return keyOfChords (chords);

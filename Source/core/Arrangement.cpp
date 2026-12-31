@@ -158,6 +158,12 @@ namespace ss
                 bx->setAttribute ("beat", beat);
                 bx->setAttribute ("chord", chord);
             }
+            for (auto& [step, chord] : s.stepChords)            // (1.27.0: older versions pass over them)
+            {
+                auto* bx = sx->createNewChildElement ("StepChord");
+                bx->setAttribute ("step", step);
+                bx->setAttribute ("chord", chord);
+            }
             for (auto& [role, mode] : s.play)
             {
                 auto* px = sx->createNewChildElement ("Play");
@@ -193,6 +199,10 @@ namespace ss
             for (auto* bx : sx->getChildWithTagNameIterator ("BeatChord"))
                 if (const int beat = bx->getIntAttribute ("beat", -1); beat > 0 && beat % 4 != 0 && chordFromName (bx->getStringAttribute ("chord")).has_value())
                     s.beatChords[beat] = bx->getStringAttribute ("chord");
+            for (auto* bx : sx->getChildWithTagNameIterator ("StepChord"))
+                if (const int step = bx->getIntAttribute ("step", -1); step > 0 && step % stepsPerBeat != 0 && step < s.bars * 4 * stepsPerBeat
+                                                                        && chordFromName (bx->getStringAttribute ("chord")).has_value())
+                    s.stepChords[step] = bx->getStringAttribute ("chord");
             a.sections.push_back (s);
         }
         return a;
@@ -318,6 +328,8 @@ namespace ss
         s.bars = juce::jlimit (1, 64, bars);
         for (auto it = s.beatChords.begin(); it != s.beatChords.end();)      // (mid-bar chords past the end go)
             it = it->first >= s.bars * 4 ? s.beatChords.erase (it) : std::next (it);
+        for (auto it = s.stepChords.begin(); it != s.stepChords.end();)
+            it = it->first >= s.bars * 4 * stepsPerBeat ? s.stepChords.erase (it) : std::next (it);
         if (! s.chords.isEmpty())                      // a Key Compass section keeps its chords, repeated or cut to fit
         {
             juce::StringArray c;
@@ -444,13 +456,13 @@ namespace ss
         if (section < 0 || section >= (int) a.sections.size()) return;
         const auto name = a.sections[(size_t) section].name;
         for (auto& s : a.sections)
-            if (s.name == name && (s.ownChords || ! s.beatChords.empty())) { s.chords.clear(); s.ownChords = false; s.beatChords.clear(); }
+            if (s.name == name && (s.ownChords || s.midBarChords())) { s.chords.clear(); s.ownChords = false; s.beatChords.clear(); s.stepChords.clear(); }
     }
 
     bool hasOwnChords (const Arrangement& a, int section)
     {
         return section >= 0 && section < (int) a.sections.size()
-               && (a.sections[(size_t) section].ownChords || ! a.sections[(size_t) section].beatChords.empty());
+               && (a.sections[(size_t) section].ownChords || a.sections[(size_t) section].midBarChords());
     }
 
     void setBeatChord (Arrangement& a, const PartsPlan& plan, int section, int beat, const juce::String& chord)
@@ -471,6 +483,24 @@ namespace ss
         }
     }
 
+    void setStepChord (Arrangement& a, const PartsPlan& plan, int section, int step, const juce::String& chord)
+    {
+        if (section < 0 || section >= (int) a.sections.size() || step < 0) return;
+        if (step % stepsPerBeat == 0)
+        {
+            setBeatChord (a, plan, section, step / stepsPerBeat, chord);
+            return;
+        }
+        const auto name = a.sections[(size_t) section].name;
+        const auto c = chordFromName (chord);
+        for (auto& s : a.sections)
+        {
+            if (s.name != name || step >= s.bars * 4 * stepsPerBeat) continue;
+            if (c.has_value()) s.stepChords[step] = c->name;
+            else s.stepChords.erase (step);
+        }
+    }
+
     bool copySectionChords (Arrangement& a, const PartsPlan& plan, int fromSection, const juce::String& toName)
     {
         if (fromSection < 0 || fromSection >= (int) a.sections.size()) return false;
@@ -488,28 +518,58 @@ namespace ss
             s.chords = chords;
             s.ownChords = true;
             s.beatChords.clear();
+            s.stepChords.clear();
+            const int perBar = 4 * stepsPerBeat;
             for (int b = 0; b < s.bars; ++b)
+            {
                 for (int beat = 1; beat < 4; ++beat)
                     if (auto it = source.beatChords.find ((b % source.bars) * 4 + beat); it != source.beatChords.end())
                         s.beatChords[b * 4 + beat] = it->second;
+                for (int step = 1; step < perBar; ++step)
+                    if (auto it = source.stepChords.find ((b % source.bars) * perBar + step); it != source.stepChords.end())
+                        s.stepChords[b * perBar + step] = it->second;
+            }
             any = true;
         }
         return any;
+    }
+
+    namespace
+    {
+        // the chord sounding at a 16th (`step` from the section's start), from the bar's chord and the changes before it
+        Chord chordAtStep (const std::vector<Chord>& bars, const ArrangementSection& s, int step)
+        {
+            const int perBar = 4 * stepsPerBeat, bar = step / perBar;
+            Chord c = bar < (int) bars.size() ? bars[(size_t) bar] : (bars.empty() ? Chord() : bars.back());
+            const bool between = ! s.stepChords.empty();
+            for (int at = bar * perBar + 1; at <= step; ++at)                // yours, from a mid-bar beat (or 16th) on
+            {
+                if (at % stepsPerBeat == 0)
+                {
+                    if (auto it = s.beatChords.find (at / stepsPerBeat); it != s.beatChords.end())
+                        if (auto mid = chordFromName (it->second)) c = *mid;
+                }
+                else if (between)
+                    if (auto it = s.stepChords.find (at); it != s.stepChords.end())
+                        if (auto mid = chordFromName (it->second)) c = *mid;
+            }
+            return c;
+        }
     }
 
     std::vector<Chord> chordsByBeat (const PartsPlan& plan, const ArrangementSection& s)
     {
         const auto bars = sectionChords (plan, s);
         std::vector<Chord> out;
-        for (int beat = 0; beat < s.bars * 4; ++beat)
-        {
-            const int bar = beat / 4;
-            Chord c = bar < (int) bars.size() ? bars[(size_t) bar] : (bars.empty() ? Chord() : bars.back());
-            for (int b = bar * 4 + 1; b <= beat; ++b)                       // yours, from a mid-bar beat on
-                if (auto it = s.beatChords.find (b); it != s.beatChords.end())
-                    if (auto mid = chordFromName (it->second)) c = *mid;
-            out.push_back (c);
-        }
+        for (int beat = 0; beat < s.bars * 4; ++beat) out.push_back (chordAtStep (bars, s, beat * stepsPerBeat));
+        return out;
+    }
+
+    std::vector<Chord> chordsByStep (const PartsPlan& plan, const ArrangementSection& s)
+    {
+        const auto bars = sectionChords (plan, s);
+        std::vector<Chord> out;
+        for (int step = 0; step < s.bars * 4 * stepsPerBeat; ++step) out.push_back (chordAtStep (bars, s, step));
         return out;
     }
 
@@ -591,16 +651,19 @@ namespace ss
             applyDrumMode (sp.guide.groove, mode.isNotEmpty() ? mode : juce::String ("groove"));
         }
         auto notes = notesFromSequence (makePart (sp, part.type, drums, part.instrument));
-        if (part.type == PartType::drums || s.beatChords.empty()) return notes;
+        if (part.type == PartType::drums || ! s.midBarChords()) return notes;
         // chords you put in mid-bar: what's held across one is split there, and from there it plays that chord
-        const auto byBeat = chordsByBeat (plan, s);
+        const auto byStep = chordsByStep (plan, s);
+        std::vector<double> changes;
+        for (auto& [beat, name] : s.beatChords) changes.push_back ((double) beat);
+        for (auto& [step, name] : s.stepChords) changes.push_back (step / (double) stepsPerBeat);
+        std::sort (changes.begin(), changes.end());
         std::vector<PatternNote> split;
         for (auto n : notes)
         {
             const double end = n.start + n.length;
-            for (auto& [beat, name] : s.beatChords)
+            for (auto beat : changes)
             {
-                juce::ignoreUnused (name);
                 if (n.start < beat - 1.0e-6 && end > beat + 1.0e-6)
                 {
                     auto rest = n;
@@ -614,11 +677,11 @@ namespace ss
             split.push_back (n);
         }
         sortNotes (split);
-        for (int beat = 0; beat < (int) byBeat.size(); ++beat)
+        for (int step = 0; step < (int) byStep.size(); ++step)
         {
-            const auto& barChord = sp.chords[(size_t) juce::jlimit (0, (int) sp.chords.size() - 1, beat / 4)];
-            if (byBeat[(size_t) beat].name != barChord.name)
-                split = followChord (split, beat, beat + 1.0, barChord, byBeat[(size_t) beat], plan.key);
+            const auto& barChord = sp.chords[(size_t) juce::jlimit (0, (int) sp.chords.size() - 1, step / (4 * stepsPerBeat))];
+            if (byStep[(size_t) step].name != barChord.name)
+                split = followChord (split, step / (double) stepsPerBeat, (step + 1) / (double) stepsPerBeat, barChord, byStep[(size_t) step], plan.key);
         }
         return split;
     }

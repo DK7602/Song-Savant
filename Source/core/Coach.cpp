@@ -853,7 +853,7 @@ namespace ss::coach
                 const auto& x = a.sections[i];
                 const auto& y = b.sections[i];
                 if (x.name != y.name || x.bars != y.bars || x.play != y.play || x.patterns != y.patterns || x.chords != y.chords || x.ownChords != y.ownChords
-                    || x.beatChords != y.beatChords)
+                    || x.beatChords != y.beatChords || x.stepChords != y.stepChords)
                     return false;
             }
             return true;
