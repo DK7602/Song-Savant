@@ -5322,6 +5322,39 @@ namespace
                             const bool undone = ! proc.song.isMine (verse, ap[(size_t) padI].role) || proc.song.patternAt (verse, ap[(size_t) padI], kit).notes != padVerse;
                             check (copied && padVerse == bassHook && ! bassHook.empty() && on && refused && undone,
                                    "a box dropped on another: the bass's hook copied to the pad's verse (switched on); drums don't go onto the pad; UNDO takes it back");
+
+                            // (1.27.1) highlighted boxes dragged back onto the map: the bass in the hook and the verse and the drums in
+                            // the hook, held on the hook's bass and let go on the hook's pad: the pad gets the bass in both sections,
+                            // the drums are left out (they'd land on another part), one UNDO; the drum piano roll won't take it
+                            namespace dragout = ss::ui::dragout;
+                            auto& grid = ar.getGrid();
+                            const auto& bass = ap[(size_t) bassI];
+                            const auto& pad = ap[(size_t) padI];
+                            const auto bassVerse = proc.song.patternAt (verse, bass, kit).notes;
+                            const auto padHookBefore = proc.song.patternAt (hook, pad, kit).notes;
+                            const auto padVerseBefore = proc.song.patternAt (verse, pad, kit).notes;
+                            const bool bassPlaysBoth = proc.song.arrangement.sections[hook].modeFor (bass.role).isNotEmpty()
+                                                       && proc.song.arrangement.sections[verse].modeFor (bass.role).isNotEmpty();
+                            juce::File out;
+                            ar.onDragOutForTests = [&] (const juce::File& f) { out = f; };
+                            grid.picked = { { hook, bassI }, { verse, bassI }, { hook, drumsI } };
+                            if (grid.onDragPicked) grid.onDragPicked (hook, bassI);
+                            const bool mapTakes = out.existsAsFile() && grid.isInterestedInFileDrag ({ out.getFullPathName() });
+                            const bool ours = dragout::isOurs (out.getFullPathName());
+                            if (grid.onDropFile) grid.onDropFile (hook, padI, out);
+                            const auto said = ar.getNote();
+                            const bool both = proc.song.patternAt (hook, pad, kit).notes == bassHook && proc.song.patternAt (verse, pad, kit).notes == bassVerse
+                                              && proc.song.arrangement.sections[verse].modeFor (pad.role).isNotEmpty();
+                            ar.undo();
+                            const bool undoneBoth = proc.song.patternAt (hook, pad, kit).notes == padHookBefore && proc.song.patternAt (verse, pad, kit).notes == padVerseBefore;
+                            ar.onDragOutForTests = nullptr;
+                            grid.clearPicked();
+                            dragout::ended (out, juce::Time::getMillisecondCounter() - 6000);
+                            check (bassPlaysBoth && mapTakes && ours && both && said.startsWith ("The " + bass.role + " copied to the " + pad.role + " in 2 sections")
+                                       && said.contains ("1 box was left out") && undoneBoth && ! grid.boxOut.exists(),
+                                   "highlighted boxes dropped back on the map: the " + bass.role + " in the hook and verse onto the " + pad.role
+                                       + ", the drums left out, one UNDO (the map takes its own drag " + (mapTakes ? "yes" : "no") + ", still ours for the drum roll "
+                                       + (ours ? "yes" : "no") + "): " + said);
                         }
                         {
                             // delete any part: the style's pad (saved, NEW PALETTES leaves it out), then bring it back in its place

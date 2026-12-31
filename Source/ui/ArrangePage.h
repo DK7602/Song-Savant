@@ -42,9 +42,9 @@ namespace ss::ui
         void setLoop (bool on, double from, double to)            { loopOn = on; loopA = from; loopB = to; repaint(); }
         std::function<void (int part)> onMute, onSolo;
         // the right button highlights boxes (a click, a drag along them, or a part's name: all its sections); a
-        // highlighted box dragged out takes every highlighted box with it
+        // highlighted box dragged out takes every highlighted box with it (into the DAW, or onto the map: copies)
         std::set<std::pair<int, int>> picked;                      // (section, part)
-        std::function<void()> onDragPicked;
+        std::function<void (int section, int part)> onDragPicked;  // (the highlighted box that was held)
         void pickPart (int part);                                  // all the sections the part plays in (again: none)
         void clearPicked()                                         { if (! picked.empty()) { picked.clear(); repaint(); } }
         std::function<void (double from, double to)> onLoopChange;
@@ -169,6 +169,11 @@ namespace ss::ui
         // A box dragged onto another box: that part's notes in that section, copied there (the box switched on). Drums
         // only onto drums. One step for UNDO. False (and a note) when it can't.
         bool copyBox (int fromSection, int fromPart, int toSection, int toPart);
+        // Highlighted boxes dragged onto the map: each copied as copyBox does, keeping where it sits from the box that was
+        // held, which lands on `to` (the keys in every section held on the verse's keys, let go on the verse's pad: the pad
+        // gets the keys in every section). Empty boxes copy nothing; boxes that would land off the map or drums onto another
+        // part are left out. One step for UNDO. False (and a note) when nothing was copied.
+        bool copyBoxesTo (const std::vector<std::pair<int, int>>& boxes, juce::Point<int> held, juce::Point<int> to);
         juce::String getNote() const                         { return note; }
         void addPartMenu (juce::Rectangle<int> screenArea);  // + ADD PART: a kind of part (or take one you added away)
         juce::String addPart (const juce::String& kind);     // (also the tests) its name
@@ -187,6 +192,7 @@ namespace ss::ui
         bool canUndo() const                                 { return ! undos.empty(); }
         bool canRedo() const                                 { return ! redos.empty(); }
         ArrangementGrid& getGrid()                           { return grid; }
+        std::function<void (const juce::File&)> onDragOutForTests;   // set: gets the file instead of the drag
 
     private:
         void timerCallback() override;
@@ -199,6 +205,9 @@ namespace ss::ui
         struct MapStep { Arrangement map; std::shared_ptr<PatternBook> patterns; };
         std::vector<MapStep> undos, redos;
         juce::Point<int> lastDragCell { -1, -1 };            // the box dragged out last (grid.boxOut: dropped back on the map, a copy)
+        std::vector<std::pair<int, int>> pickedOut;          // the highlighted boxes it took with it (none: just that box)
+        bool copyBoxes (const std::vector<std::pair<juce::Point<int>, juce::Point<int>>>& fromTo);   // (copyBox and copyBoxesTo)
+        void dragOut (const juce::File&);                    // a box, the highlighted boxes or a part, out of the map
         juce::String undoFor;                                // the arrangement the steps belong to (a new palette forgets them)
         juce::Point<int> lastCell { -1, -1 };                // the box clicked last (a double-click takes it back)
 

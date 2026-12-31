@@ -365,7 +365,7 @@ namespace ss::ui
                         : h && s >= 0 ? "Click: change this section (add or remove bars, add a section...)  |  drag it left or right to move it"
                         : p >= 0 && parts != nullptr && (*parts)[(size_t) p].type == PartType::drums
                               ? "Click: no drums, light, groove, build, full  |  drag it into your DAW for just this bit"
-                        : p >= 0 ? "Click: switch this part on or off here  |  double-click: the piano roll  |  right-click (or right-drag): highlight  |  drag it (or the highlighted ones) into your DAW"
+                        : p >= 0 ? "Click: switch this part on or off here  |  double-click: the piano roll  |  right-click (or right-drag): highlight  |  drag it (or the highlighted ones) into your DAW, or onto another box to copy it there"
                         : e.position.x - stickX() < labelW && e.position.y >= headerH ? "Drag a part's name into your DAW for the whole part  |  right-click: highlight all its sections, or delete it"
                         : juce::String());
             repaint();
@@ -529,7 +529,7 @@ namespace ss::ui
         if (draggedOut || e.getDistanceFromDragStart() < 6 || pressPart < 0) return;
         draggedOut = true;               // into the DAW: this box, or the whole part
         if (pressLabel) { if (onDragPart) onDragPart (pressPart); }
-        else if (pressSection >= 0 && picked.count ({ pressSection, pressPart }) > 0 && onDragPicked) onDragPicked();   // every highlighted box
+        else if (pressSection >= 0 && picked.count ({ pressSection, pressPart }) > 0 && onDragPicked) onDragPicked (pressSection, pressPart);   // every highlighted box
         else if (pressSection >= 0 && onDragCell) onDragCell (pressSection, pressPart);
     }
 
@@ -830,10 +830,15 @@ namespace ss::ui
         grid.onMute = [this] (int part) { toggleMute (part); };
         grid.onAddPart = [this] (juce::Rectangle<int> area) { addPartMenu (area); };
         grid.onPartMenu = [this] (int part, juce::Rectangle<int> area) { partMenu (part, area); };
-        grid.onDragPicked = [this]
+        grid.onDragPicked = [this] (int s, int part)
         {
             if (const auto f = writePicked(); f.existsAsFile())
-                dragFileOut (f, &grid);
+            {
+                grid.boxOut = f;                             // (dropped back on the map: they're all copied there)
+                lastDragCell = { s, part };
+                pickedOut.assign (grid.picked.begin(), grid.picked.end());
+                dragOut (f);
+            }
         };
         grid.onSolo = [this] (int part) { toggleSolo (part); };
         grid.onLoopChange = [this] (double from, double to)
@@ -927,18 +932,26 @@ namespace ss::ui
             {
                 grid.boxOut = f;                             // (dropped back on another box: a copy there)
                 lastDragCell = { s, part };
-                dragFileOut (f, &grid);
+                pickedOut.clear();
+                dragOut (f);
             }
         };
         grid.onDropFile = [this] (int s, int part, const juce::File& f)
         {
             if (f == grid.boxOut && lastDragCell.x >= 0)
             {
-                // one of this map's own boxes, dropped on another: copied there (on a part's name: nothing)
+                // this map's own boxes, dropped on another: copied there (the highlighted ones, keeping where they sit from
+                // the one held); on a part's name: nothing
                 const auto from = lastDragCell;
+                const auto boxes = pickedOut;
                 grid.boxOut = juce::File();
                 lastDragCell = { -1, -1 };
-                if (s >= 0) copyBox (from.x, from.y, s, part);
+                pickedOut.clear();
+                if (s >= 0)
+                {
+                    if (boxes.empty()) copyBox (from.x, from.y, s, part);
+                    else copyBoxesTo (boxes, from, { s, part });
+                }
                 return;
             }
             if (part >= 0 && part < (int) parts.size() && onDropPattern) onDropPattern (parts[(size_t) part].role, s, f);
@@ -946,7 +959,7 @@ namespace ss::ui
         grid.onDragPart = [this] (int part)
         {
             if (const auto f = writeBit (-1, part); f.existsAsFile())
-                dragFileOut (f, &grid);
+                dragOut (f);
         };
         view.setComponentID ("map");
         view.onScroll = [this] { grid.repaint(); };
@@ -1433,7 +1446,7 @@ namespace ss::ui
         const auto role = parts[(size_t) part].role;
         juce::PopupMenu m;
         m.addSectionHeader (role.toUpperCase());
-        m.addItem (1, "Highlight all its sections (to drag them out together)");
+        m.addItem (1, "Highlight all its sections (to drag them out together, or onto another part to copy them)");
         if (parts[(size_t) part].type == PartType::drums)
             m.addItem (3, "Each drum on its own DAW track... (drag one drum at a time, the whole song)");
         m.addSeparator();
@@ -1482,33 +1495,88 @@ namespace ss::ui
         undoFor = proc.song.arrangement.signature;
     }
 
+    void ArrangePage::dragOut (const juce::File& f)
+    {
+        if (onDragOutForTests) { dragout::starting (f); onDragOutForTests (f); return; }
+        dragFileOut (f, &grid);
+    }
+
     bool ArrangePage::copyBox (int fromSection, int fromPart, int toSection, int toPart)
+    {
+        return copyBoxes ({ { { fromSection, fromPart }, { toSection, toPart } } });
+    }
+
+    bool ArrangePage::copyBoxesTo (const std::vector<std::pair<int, int>>& boxes, juce::Point<int> held, juce::Point<int> to)
+    {
+        std::vector<std::pair<juce::Point<int>, juce::Point<int>>> fromTo;
+        const auto by = to - held;
+        for (auto& [s, p] : boxes) fromTo.push_back ({ { s, p }, juce::Point<int> (s, p) + by });
+        return copyBoxes (fromTo);
+    }
+
+    bool ArrangePage::copyBoxes (const std::vector<std::pair<juce::Point<int>, juce::Point<int>>>& fromTo)
     {
         auto& a = proc.song.arrangement;
         auto* pal = proc.song.currentPalette();
         auto say = [this] (const juce::String& text) { note = text; repaint (transportHint.getSmallestIntegerContainer()); return false; };
-        if (pal == nullptr || fromSection < 0 || toSection < 0 || fromSection >= (int) a.sections.size() || toSection >= (int) a.sections.size()
-            || fromPart < 0 || toPart < 0 || fromPart >= (int) parts.size() || toPart >= (int) parts.size())
-            return false;
-        if (fromSection == toSection && fromPart == toPart) return false;
-        const auto& from = parts[(size_t) fromPart];
-        const auto& to = parts[(size_t) toPart];
-        if ((from.type == PartType::drums) != (to.type == PartType::drums))
-            return say (from.type == PartType::drums ? "Drums copy only onto drums" : "Only drums copy onto drums");
-        if (a.sections[(size_t) fromSection].modeFor (from.role).isEmpty())
-            return say ("The " + from.role + " doesn't play in that " + a.sections[(size_t) fromSection].name + ": nothing to copy");
-        // the notes as that box plays them, as the other part's own pattern there (the box switched on)
+        if (pal == nullptr) return false;
+        const int sections = (int) a.sections.size(), count = (int) parts.size();
+        auto onMap = [&] (juce::Point<int> c) { return c.x >= 0 && c.y >= 0 && c.x < sections && c.y < count; };
+        // the notes as each box plays them, all read before any is stored (a box can be copied from and onto at once)
+        struct Copy { juce::Point<int> from, to; Pattern pattern; };
+        std::vector<Copy> copies;
         const auto kit = drumNotesFor (*pal, catalog.get());
-        auto pattern = proc.song.patternAt (fromSection, from, kit);
+        juce::String why;
+        int leftOut = 0;
+        for (auto& [f, t] : fromTo)
+        {
+            if (! onMap (f) || f == t) continue;
+            const auto& from = parts[(size_t) f.y];
+            if (a.sections[(size_t) f.x].modeFor (from.role).isEmpty())
+            {
+                why = "The " + from.role + " doesn't play in that " + a.sections[(size_t) f.x].name + ": nothing to copy";
+                continue;                                    // (an empty box: nothing to copy, and nothing switched off)
+            }
+            if (! onMap (t)) { ++leftOut; continue; }
+            const auto& into = parts[(size_t) t.y];
+            if ((from.type == PartType::drums) != (into.type == PartType::drums) || ! ArrangementGrid::editable (into))
+            {
+                why = from.type == PartType::drums ? "Drums copy only onto drums" : "Only drums copy onto drums";
+                ++leftOut;
+                continue;
+            }
+            copies.push_back ({ f, t, proc.song.patternAt (f.x, from, kit) });
+        }
+        if (copies.empty()) return why.isNotEmpty() ? say (why) : false;
+
         MapStep step { a, std::make_shared<PatternBook> (proc.song.patterns) };
-        proc.song.storePattern (toSection, to, pattern);
+        for (auto& c : copies) proc.song.storePattern (c.to.x, parts[(size_t) c.to.y], c.pattern);
         undos.push_back (std::move (step));
         if (undos.size() > 200) undos.erase (undos.begin());
         redos.clear();
         lastCell = { -1, -1 };
         undoFor = a.signature;
-        note = "The " + from.role + " in the " + a.sections[(size_t) fromSection].name + " copied to the " + to.role + " in the "
-               + a.sections[(size_t) toSection].name + " (every " + a.sections[(size_t) toSection].patternFor (to.role) + " plays it; UNDO takes it back)";
+        const auto& first = copies.front();
+        const auto& from = parts[(size_t) first.from.y];
+        const auto& into = parts[(size_t) first.to.y];
+        if (copies.size() == 1)
+            note = "The " + from.role + " in the " + a.sections[(size_t) first.from.x].name + " copied to the " + into.role + " in the "
+                   + a.sections[(size_t) first.to.x].name + " (every " + a.sections[(size_t) first.to.x].patternFor (into.role) + " plays it; UNDO takes it back)";
+        else
+        {
+            // one part onto another, the same sections (the keys onto the pad, say): said that way; otherwise, how many
+            bool samePair = true, sameSections = true;
+            for (auto& c : copies)
+            {
+                samePair = samePair && c.from.y == first.from.y && c.to.y == first.to.y;
+                sameSections = sameSections && c.from.x == c.to.x;
+            }
+            note = samePair && sameSections
+                       ? "The " + from.role + " copied to the " + into.role + " in " + juce::String ((int) copies.size()) + " sections (UNDO takes it back)"
+                       : juce::String ((int) copies.size()) + " boxes copied where you let go (UNDO takes them back)";
+        }
+        if (leftOut > 0)
+            note << ". " << leftOut << (leftOut == 1 ? " box was" : " boxes were") << " left out (off the map, or drums onto another part)";
         changed();
         return true;
     }

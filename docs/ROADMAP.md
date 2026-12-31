@@ -688,6 +688,16 @@ Built in steps, each one a build the owner can try:
     for a chord with stray notes still uses only the plain kinds (a C with a stray F is C, not Cadd11).
   - START OVER at the bottom of the menu: "Clear the chords I picked" (what "All of Song Savant's chords" was) and
     "Clear them and this part's notes" (`clearChordsAndNotes`, UNDO brings the notes back).
+- **Highlighted boxes copy when dropped on the map** *(1.27.1; the owner's video: the highlighted Keys box dragged onto
+  the Pad box got a "no entry" sign, "it should block me from dropping it in here [the drum piano roll] and erasing
+  everything, but in the arrange I've got to be able to drag and drop it to make it copy and paste")*: 1.26.1 made the map
+  refuse Song Savant's own drags except a plain box (`grid.boxOut`), so a highlighted box (which drags every highlighted
+  box out, `writePicked`) couldn't drop back. Now `onDragPicked (section, part)` sets `boxOut` too and remembers the
+  highlighted boxes (`pickedOut`) and the one held; dropped on a box, `copyBoxesTo` copies each, keeping its place from
+  the held box, which lands where you let go (one step for UNDO, all patterns read before any is stored). Empty boxes
+  copy nothing (and switch nothing off); boxes past the map's edge, or drums onto another part, are left out and the note
+  says how many. So the whole Keys part goes onto the Pad: Highlight all its sections, drag one onto the Pad box below.
+  The drum piano roll still refuses every Song Savant drag. `ArrangePage::onDragOutForTests` lets the tests run the drag.
 - **Chords between beats, typed as note lengths** *(1.27.0; the owner: "please add quarter and half bars too (.25) (.5)
   when i type", then "what if i just typed C (1/8), G (1/4) and we add the option to do by note length")*: in TYPE A
   CHORD, a bracket after a chord can be a note length (`typedLength`: 1/16, 1/8, 1/4, 1/2, 1/1, 3/8, dotted "1/4.", the
