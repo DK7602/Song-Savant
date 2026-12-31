@@ -55,6 +55,8 @@ namespace ss::ui
         std::function<void (int section, int part)> onDragCell;    // a box dragged out: that part in that section, as MIDI
         std::function<void (int part)> onDragPart;                 // a part's name dragged out: the whole part
         std::function<void (int section, int part, const juce::File&)> onDropFile;   // a MIDI pattern dropped on a box (section -1: on a name)
+        juce::File boxOut;                                         // a box dragged out: dropped back on another box, a copy there
+                                                                   // (Song Savant's other drags out don't drop back in: dragFileOut)
         bool isInterestedInFileDrag (const juce::StringArray&) override;
         void fileDragMove (const juce::StringArray&, int x, int y) override;
         void fileDragExit (const juce::StringArray&) override;
@@ -196,8 +198,7 @@ namespace ss::ui
         // a step for UNDO: the map before it, and your patterns before it when the step changed them (a box copied)
         struct MapStep { Arrangement map; std::shared_ptr<PatternBook> patterns; };
         std::vector<MapStep> undos, redos;
-        juce::File lastDragFile;                             // the box dragged out last (dropped back on the map: a copy)
-        juce::Point<int> lastDragCell { -1, -1 };
+        juce::Point<int> lastDragCell { -1, -1 };            // the box dragged out last (grid.boxOut: dropped back on the map, a copy)
         juce::String undoFor;                                // the arrangement the steps belong to (a new palette forgets them)
         juce::Point<int> lastCell { -1, -1 };                // the box clicked last (a double-click takes it back)
 

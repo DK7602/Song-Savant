@@ -1204,7 +1204,7 @@ namespace ss::ui
     // A pattern dropped in: from Groove Grabber (its pads), the DAW, or Song Savant
     bool PianoRollPage::isInterestedInFileDrag (const juce::StringArray& files)
     {
-        for (auto& f : files) if (isMidiFile (juce::File (f))) return part() != nullptr;
+        for (auto& f : dragout::othersOnly (files)) if (isMidiFile (juce::File (f))) return part() != nullptr;   // (not our own drag)
         return false;
     }
 
@@ -1214,7 +1214,7 @@ namespace ss::ui
         double at = -1.0;
         const auto g = grid->getBounds();
         if (g.contains (x, y)) at = grid->beatAt ((float) (x - g.getX()));
-        for (auto& f : files)
+        for (auto& f : dragout::othersOnly (files))
             if (isMidiFile (juce::File (f))) { dropFile (juce::File (f), at); break; }
         repaint();
     }
@@ -1571,8 +1571,8 @@ namespace ss::ui
         }
         status = what + ": drop it on a DAW track that has this kit (each drum on its own track: its own mixer channel)";
         repaint();
-        if (onDragOutForTests) { onDragOutForTests (file); return; }
-        juce::DragAndDropContainer::performExternalDragDropOfFiles ({ file.getFullPathName() }, false, grid.get());
+        if (onDragOutForTests) { dragout::starting (file); onDragOutForTests (file); return; }
+        dragFileOut (file, grid.get());
     }
 
     void PianoRollPage::dragEverySection (bool say)

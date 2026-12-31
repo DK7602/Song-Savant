@@ -73,6 +73,20 @@ namespace ss::ui
         float glow = 0.0f;
     };
 
+    // Every drag out of Song Savant into the DAW goes through dragFileOut. Let go over Song Savant's own window and the
+    // file would drop straight back in (a Kick-only drag over the drum piano roll would paste just the kick over its
+    // other drums), so it remembers the file, and the drop targets (the piano roll, ARRANGE's map, the song page's
+    // cards) ignore it while it's dragged and for 5 seconds after: some systems end the drag before the drop lands.
+    // Other MIDI files drop as before. (Groove Grabber 1.0.47 does the same.)
+    void dragFileOut (const juce::File&, juce::Component* from, std::function<void()> whenDone = {});
+    namespace dragout
+    {
+        void starting (const juce::File&);
+        void ended (const juce::File&, juce::uint32 atMs = juce::Time::getMillisecondCounter());
+        bool isOurs (const juce::String& path);           // dragged out now, or ended under 5 seconds ago
+        juce::StringArray othersOnly (const juce::StringArray& files);   // the files that aren't
+    }
+
     // Something the user drags out of Song Savant into their DAW (a preset file, a MIDI clip)
     class DragChip : public juce::Component, public juce::SettableTooltipClient
     {

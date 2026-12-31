@@ -43,7 +43,7 @@ namespace ss::ui
     bool PartCard::isInterestedInFileDrag (const juce::StringArray& files)
     {
         if (! canEdit || partInfo.isEmpty()) return false;
-        for (auto& f : files) if (isMidiFile (juce::File (f))) return true;
+        for (auto& f : dragout::othersOnly (files)) if (isMidiFile (juce::File (f))) return true;   // (not our own drag)
         return false;
     }
 
@@ -51,7 +51,7 @@ namespace ss::ui
     {
         dropHover = false;
         repaint();
-        for (auto& f : files)
+        for (auto& f : dragout::othersOnly (files))
             if (isMidiFile (juce::File (f))) { if (onDropFile) onDropFile (juce::File (f)); return; }
     }
 
@@ -754,7 +754,7 @@ namespace ss::ui
     {
         const auto file = writeStarterParts (card);
         if (! file.existsAsFile() || card < 0 || card >= cards.size()) return;
-        juce::DragAndDropContainer::performExternalDragDropOfFiles ({ file.getFullPathName() }, false, cards[card]);
+        dragFileOut (file, cards[card]);
     }
 
     PaletteSlot* SongPage::selectedSlot()

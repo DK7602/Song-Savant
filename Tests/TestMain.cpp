@@ -4829,6 +4829,30 @@ namespace
                             const auto pair = dragName (clap);
                             check (bothLit && pair.getFileName().contains (" - Snare + Clap ") && padsIn (pair) == onPads ({ 38, 39 }),
                                    "Shift-click the Snare and Ctrl-click the Clap: both lit; dragging the Clap takes both: " + pair.getFileName());
+                            // (1.26.1) let go over Song Savant's own window: the file isn't taken back in (dropped on the drum
+                            // roll it would paste just those drums over the rest), while it's dragged and for 5 seconds after
+                            {
+                                namespace dragout = ss::ui::dragout;
+                                const auto before = padsIn (roll.writeMidi());
+                                const auto mid = roll.getGridForTests().getBounds().getCentre();
+                                const bool ignored = ! roll.isInterestedInFileDrag ({ pair.getFullPathName() });
+                                roll.filesDropped ({ pair.getFullPathName() }, mid.x, mid.y);
+                                const bool unchanged = padsIn (roll.writeMidi()) == before;
+                                const auto outside = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("SS drop test.mid");
+                                pair.copyFileTo (outside);
+                                const bool othersDrop = roll.isInterestedInFileDrag ({ outside.getFullPathName() });
+                                dragout::ended (pair);
+                                const bool justAfter = ! roll.isInterestedInFileDrag ({ pair.getFullPathName() });
+                                dragout::starting (kickFile);
+                                dragout::ended (kickFile, juce::Time::getMillisecondCounter() - 6000);
+                                const bool later = roll.isInterestedInFileDrag ({ kickFile.getFullPathName() });
+                                outside.deleteFile();
+                                check (ignored && unchanged && othersDrop && justAfter && later,
+                                       juce::String ("a drum dragged out and let go over Song Savant itself: not taken back in (ignored ")
+                                           + (ignored ? "yes" : "no") + ", pattern unchanged " + (unchanged ? "yes" : "no") + ", another file drops "
+                                           + (othersDrop ? "yes" : "no") + ", ignored just after " + (justAfter ? "yes" : "no") + ", drops again after 5 s "
+                                           + (later ? "yes" : "no") + ")");
+                            }
                             const auto unlit = dragName (kick);
                             check (padsIn (unlit) == onPads ({ 36 }) && roll.getLitDrums().size() == 2, "a name that isn't lit drags just its own drum");
                             de3.addNote (2.0, kick);
@@ -4858,6 +4882,25 @@ namespace
                             roll.onDragOutForTests = nullptr;
                             // ARRANGE's drums menu, "Each drum on its own DAW track...": the drum roll, its names taking the whole song
                             v.showPage (5);
+                            {
+                                // (1.26.1) ARRANGE's map doesn't take Song Savant's own drags back in either, but a box dragged
+                                // onto another box still copies it there
+                                namespace dragout = ss::ui::dragout;
+                                auto& map = v.getArrange().getGrid();
+                                const auto own = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("SS map drop test.mid");
+                                kickFile.copyFileTo (own);
+                                const bool mapTakes = map.isInterestedInFileDrag ({ own.getFullPathName() });
+                                dragout::starting (own);
+                                const bool mapIgnores = ! map.isInterestedInFileDrag ({ own.getFullPathName() });
+                                map.boxOut = own;
+                                const bool boxCopies = map.isInterestedInFileDrag ({ own.getFullPathName() });
+                                map.boxOut = juce::File();
+                                dragout::ended (own, juce::Time::getMillisecondCounter() - 6000);
+                                own.deleteFile();
+                                check (mapTakes && mapIgnores && boxCopies,
+                                       juce::String ("ARRANGE: a MIDI file drops on the map ") + (mapTakes ? "yes" : "no") + ", its own drag doesn't "
+                                           + (mapIgnores ? "yes" : "no") + ", a box dragged onto another still copies " + (boxCopies ? "yes" : "no"));
+                            }
                             if (v.getArrange().onDrumsOneByOne) v.getArrange().onDrumsOneByOne ("Drums");
                             check (roll.isVisible() && roll.isDrums() && roll.dragsChosen() && roll.getStatus().startsWith ("The whole song, one drum at a time")
                                        && roll.getLitDrums() == std::vector<int> { snare },

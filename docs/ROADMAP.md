@@ -688,6 +688,16 @@ Built in steps, each one a build the owner can try:
     for a chord with stray notes still uses only the plain kinds (a C with a stray F is C, not Cadd11).
   - START OVER at the bottom of the menu: "Clear the chords I picked" (what "All of Song Savant's chords" was) and
     "Clear them and this part's notes" (`clearChordsAndNotes`, UNDO brings the notes back).
+- **Song Savant's own drags never drop back in** *(1.26.1; Groove Grabber 1.0.46 took a Kick drag let go over its own
+  window back in as a new pattern and the owner thought the other drums were gone: Groove Grabber 1.0.47 fixed it and
+  its session passed the warning on)*: Song Savant's drop targets take MIDI too, and on the drum piano roll a drop pastes
+  over the bars it covers, so a Kick let go there would have left only the kick in them (UNDO aside). Every drag out
+  (the drag tags, a drum's name, ARRANGE's boxes, part names and highlighted boxes, a card's MIDI tag) goes through
+  `ui::dragFileOut`, which remembers the file (`dragout::starting`, `ended` in JUCE's completion callback; a drag that
+  never ends is forgotten after 10 minutes). The piano roll, ARRANGE's map and the SONG cards ignore that file while it's
+  dragged and for 5 seconds after (`dragout::isOurs`, `othersOnly`): some systems end the drag before the drop lands.
+  Other MIDI files drop as before. ARRANGE's box-onto-box copy still works (`ArrangementGrid::boxOut` lets that one box
+  back in); a box let go on a part's name now does nothing (it used to paste the box over the part's pattern).
 - **Each drum on its own DAW track** *(1.26.0; the owner asked for Song Savant's drums to work like Groove Grabber
   1.0.46's SAUCE grid: each drum part on its own Cubase track and mixer channel, the kick and 808 apart, the snare and
   clap apart, the hats alone)*: in the drum piano roll, press a drum's name and drag it (6 px) for a MIDI file of just its

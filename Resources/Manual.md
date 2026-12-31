@@ -439,6 +439,8 @@ Drag a MIDI file (.mid) onto Song Savant and it becomes your pattern:
 
 A gold dashed line shows where it will land. A line under the title says what came in ("Dropped ...: 24 notes from bar 1"). **Ctrl+Z puts it back**, all in one step.
 
+Something you drag **out of** Song Savant (a drum's name, a drag tag, a box) is for your DAW: let go of it over Song Savant's own window by mistake and nothing happens, so your pattern stays as it was. (The one exception is a box on ARRANGE dropped onto another box: that copies it there.)
+
 For the drums, Song Savant works out which note is which drum: Groove Grabber's pads, the usual General MIDI layout, and the kits you made drum maps for. Files from Groove Grabber and Song Savant say which layout they use, so the 808 and the percussion land on the right rows. Groove Grabber's bigger kits (23 or 32 sounds, Groove Grabber 1.0.26 or newer) have second sounds: Kick 2, 808 2, Snare 2, Clap 2, Rim 2, the second hats, crash, ride and toms, Perc 3 and 4 and FX 1 to 4 each land on their own row, and drag back out on their own pads. Groove Grabber's Song FX (1.0.31 or newer) get their own rows too (Song FX 1 to 8). A hit Song Savant doesn't know is left out. A pattern shorter than the section fills only the bars it covers: copy it along with Ctrl+D, or drop it again further on.
 
 **What happens to your notes**

@@ -146,6 +146,67 @@ namespace ss::ui
         }
     }
 
+    //==============================================================================
+    namespace dragout
+    {
+        struct Out { juce::String path; juce::uint32 started = 0, ended = 0; bool done = false; };
+
+        static std::vector<Out>& list()
+        {
+            static std::vector<Out> outs;          // (plain data: nothing in here needs JUCE when it goes)
+            return outs;
+        }
+
+        static bool stillOn (const Out& o, juce::uint32 now)
+        {
+            if (o.done) return now - o.ended < 5000;
+            return now - o.started < 10 * 60 * 1000;     // (a drag whose end never came: not for ever)
+        }
+
+        void starting (const juce::File& f)
+        {
+            auto& l = list();
+            const auto now = juce::Time::getMillisecondCounter();
+            l.erase (std::remove_if (l.begin(), l.end(), [&] (const Out& o) { return ! stillOn (o, now) || o.path == f.getFullPathName(); }),
+                     l.end());
+            l.push_back ({ f.getFullPathName(), now, 0, false });
+        }
+
+        void ended (const juce::File& f, juce::uint32 atMs)
+        {
+            for (auto& o : list())
+                if (o.path == f.getFullPathName() && ! o.done) { o.done = true; o.ended = atMs; }
+        }
+
+        bool isOurs (const juce::String& path)
+        {
+            const auto now = juce::Time::getMillisecondCounter();
+            const auto full = juce::File (path).getFullPathName();
+            for (auto& o : list())
+                if (o.path == full && stillOn (o, now)) return true;
+            return false;
+        }
+
+        juce::StringArray othersOnly (const juce::StringArray& files)
+        {
+            juce::StringArray rest;
+            for (auto& f : files) if (! isOurs (f)) rest.add (f);
+            return rest;
+        }
+    }
+
+    void dragFileOut (const juce::File& file, juce::Component* from, std::function<void()> whenDone)
+    {
+        dragout::starting (file);
+        if (! juce::DragAndDropContainer::performExternalDragDropOfFiles ({ file.getFullPathName() }, false, from,
+                                                                          [file, whenDone] { dragout::ended (file); if (whenDone) whenDone(); }))
+        {
+            dragout::ended (file);
+            if (whenDone) whenDone();
+        }
+    }
+
+    //==============================================================================
     void DragChip::mouseDown (const juce::MouseEvent& e)
     {
         if (e.mods.isPopupMenu() && onRightClick) onRightClick();
@@ -155,9 +216,7 @@ namespace ss::ui
     {
         if (e.mods.isPopupMenu() || dragging || ! hasFile() || e.getDistanceFromDragStart() < 6) return;
         dragging = true;
-        juce::DragAndDropContainer::performExternalDragDropOfFiles ({ file.getFullPathName() }, false, this,
-                                                                   [safe = juce::Component::SafePointer<DragChip> (this)]
-                                                                   { if (safe != nullptr) safe->dragging = false; });
+        dragFileOut (file, this, [safe = juce::Component::SafePointer<DragChip> (this)] { if (safe != nullptr) safe->dragging = false; });
     }
 
     //==============================================================================

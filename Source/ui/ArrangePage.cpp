@@ -54,7 +54,9 @@ namespace ss::ui
     // a MIDI pattern dragged over the map: dropped on a box, it opens that part of that section in the piano roll
     bool ArrangementGrid::isInterestedInFileDrag (const juce::StringArray& files)
     {
-        for (auto& f : files) if (isMidiFile (juce::File (f))) return parts != nullptr && ! parts->empty();
+        for (auto& f : files)
+            if (isMidiFile (juce::File (f)) && (! dragout::isOurs (f) || juce::File (f) == boxOut))   // (not our own drag, but a box)
+                return parts != nullptr && ! parts->empty();
         return false;
     }
 
@@ -84,7 +86,7 @@ namespace ss::ui
         repaint();
         if (p < 0 || parts == nullptr || ! editable ((*parts)[(size_t) p]) || onDropFile == nullptr) return;
         for (auto& f : files)
-            if (isMidiFile (juce::File (f))) { onDropFile (s, p, juce::File (f)); return; }
+            if (isMidiFile (juce::File (f)) && (! dragout::isOurs (f) || juce::File (f) == boxOut)) { onDropFile (s, p, juce::File (f)); return; }
     }
 
     int ArrangementGrid::layout (int width, int height)
@@ -831,7 +833,7 @@ namespace ss::ui
         grid.onDragPicked = [this]
         {
             if (const auto f = writePicked(); f.existsAsFile())
-                juce::DragAndDropContainer::performExternalDragDropOfFiles ({ f.getFullPathName() }, false, &grid);
+                dragFileOut (f, &grid);
         };
         grid.onSolo = [this] (int part) { toggleSolo (part); };
         grid.onLoopChange = [this] (double from, double to)
@@ -923,20 +925,20 @@ namespace ss::ui
         {
             if (const auto f = writeBit (s, part); f.existsAsFile())
             {
-                lastDragFile = f;                            // (dropped back on another box: a copy there)
+                grid.boxOut = f;                             // (dropped back on another box: a copy there)
                 lastDragCell = { s, part };
-                juce::DragAndDropContainer::performExternalDragDropOfFiles ({ f.getFullPathName() }, false, &grid);
+                dragFileOut (f, &grid);
             }
         };
         grid.onDropFile = [this] (int s, int part, const juce::File& f)
         {
-            if (f == lastDragFile && lastDragCell.x >= 0 && s >= 0)
+            if (f == grid.boxOut && lastDragCell.x >= 0)
             {
-                // one of this map's own boxes, dropped on another: copied there
+                // one of this map's own boxes, dropped on another: copied there (on a part's name: nothing)
                 const auto from = lastDragCell;
-                lastDragFile = juce::File();
+                grid.boxOut = juce::File();
                 lastDragCell = { -1, -1 };
-                copyBox (from.x, from.y, s, part);
+                if (s >= 0) copyBox (from.x, from.y, s, part);
                 return;
             }
             if (part >= 0 && part < (int) parts.size() && onDropPattern) onDropPattern (parts[(size_t) part].role, s, f);
@@ -944,7 +946,7 @@ namespace ss::ui
         grid.onDragPart = [this] (int part)
         {
             if (const auto f = writeBit (-1, part); f.existsAsFile())
-                juce::DragAndDropContainer::performExternalDragDropOfFiles ({ f.getFullPathName() }, false, &grid);
+                dragFileOut (f, &grid);
         };
         view.setComponentID ("map");
         view.onScroll = [this] { grid.repaint(); };
